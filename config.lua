@@ -165,7 +165,7 @@ pfQuest_defconfig = {
   { text = "Show Recipe Scrolls", default = "1", type = "checkbox", config = "epochLootPanelShowRecipes" },
   { text = "Show Grey Quality Items", default = "1", type = "checkbox", config = "epochLootPanelShowGrey" },
   { text = "Show White Quality Items", default = "1", type = "checkbox", config = "epochLootPanelShowWhite" },
-  { text = "Show Mob Loot In Tooltip", default = "1", type = "checkbox", config = "showloots" },
+  { text = "Show Mob Loot In Tooltip", default = "0", type = "checkbox", config = "showloots" },
   { text = "Max Loot Lines In Tooltip", default = "5", type = "text", config = "showlootsMaxLines", parent = "showloots" },
 
   { text = "Nameplates", default = nil, type = "header" },
