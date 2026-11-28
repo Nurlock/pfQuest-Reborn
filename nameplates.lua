@@ -78,15 +78,16 @@ local function ScanQuestObjectives()
       end
 
       if questId then
-        activeQuests[questId] = activeQuests[questId] or {}
         local numObjectives = GetNumQuestLeaderBoards and GetNumQuestLeaderBoards(qid) or 0
+        local objs = {}
+        activeQuests[questId] = { objs = objs, hasLeaderboards = (numObjectives > 0) }
         for i = 1, numObjectives do
           local text, objType, finished = GetQuestLogLeaderBoard(i, qid)
           if text and not finished then
             local objName, current, total = string.match(text, "(.*):%s*(%d+)%s*/%s*(%d+)")
             if objName then
               objName = string.gsub(objName, "^%s*(.-)%s*$", "%1")
-              table.insert(activeQuests[questId], {
+              table.insert(objs, {
                 objective = objName,
                 current = tonumber(current) or 0,
                 total = tonumber(total) or 1
@@ -98,7 +99,9 @@ local function ScanQuestObjectives()
     end
   end
 
-  for questId, activeObjs in pairs(activeQuests) do
+  for questId, qinfo in pairs(activeQuests) do
+    local activeObjs = qinfo.objs
+    local unpopulated = not qinfo.hasLeaderboards
     local questData = pfDB["quests"]["data"][questId]
     if questData and questData["obj"] then
       if questData["obj"]["U"] then
@@ -109,7 +112,7 @@ local function ScanQuestObjectives()
             -- No counted objectives yet (quest just accepted, server has not
             -- populated the leaderboards): everything is still needed.
             local objectives = activeObjs
-            if table.getn(objectives) == 0 then
+            if unpopulated then
               objectives = { { objective = targetName, current = 0, total = 1 } }
             end
             for _, activeObj in ipairs(objectives) do
@@ -136,7 +139,7 @@ local function ScanQuestObjectives()
 
             -- Same fallback: unpopulated log means 0/x everywhere.
             local objectives = activeObjs
-            if table.getn(objectives) == 0 and itemName then
+            if unpopulated and itemName then
               objectives = { { objective = itemName, current = 0, total = 1 } }
             end
             for _, activeObj in ipairs(objectives) do

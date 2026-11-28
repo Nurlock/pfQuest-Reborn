@@ -28,7 +28,6 @@ env.pfQuest_config = {
   ["mindropchance"] = 0,
 }
 env.pfQuest_history = {}
-env.pfQuest_Loc = setmetatable({}, { __index = function(_, k) return k end })
 env.pfUI = { api = { SanitizePattern = function(s) return s end, emulated = true } }
 
 -- Load compat

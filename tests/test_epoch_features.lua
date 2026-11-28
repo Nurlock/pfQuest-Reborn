@@ -18,7 +18,6 @@ env.pfQuestConfig.path = "Interface\\AddOns\\pfQuest"
 env.pfQuest_config = {}
 env.pfQuest_history = {}
 env.pfQuest = { questlog = {}, ResetAll = function() end }
-env.pfQuest_Loc = setmetatable({}, { __index = function(_, k) return k end })
 env.pfUI = { api = { SanitizePattern = function(s) return s end, emulated = true } }
 
 load_file("compat/client.lua")
@@ -228,6 +227,21 @@ env.pfQuestNameplates.Scan()
 assert(env.pfQuestNameplates.questObjectives["Defias Captain"] ~= nil, "Defias Captain must have a quest icon")
 print("  ✓ PASS: Nameplate quest objectives scanned and mapped")
 
+print("[TEST] Verifying finished objectives do not falsely re-trigger 0/1 nameplate icons...")
+env.GetNumQuestLogEntries = function() return 1 end
+env.GetQuestLogTitle = function(index)
+  return "Captain's Fate", 20, "Elite", 1, false, false, nil, false
+end
+env.GetNumQuestLeaderBoards = function(index) return 2 end
+env.GetQuestLogLeaderBoard = function(i, qid)
+  if i == 1 then return "Defias Captain slain: 1/1", "monster", 1 end
+  return "Speak with Marshal Dughan", "event", false
+end
+env.pfQuestNameplates.Scan()
+assert(env.pfQuestNameplates.questObjectives["Defias Captain"] == nil,
+  "Finished monster objective must not show nameplate icon even when another uncounted objective remains")
+print("  ✓ PASS: Finished objective with remaining uncounted step stays hidden on nameplates")
+
 print("[TEST] Verifying external nameplate addon compatibility...")
 load_file("compatibility.lua")
 local compatNotice = nil
@@ -371,6 +385,25 @@ assert(sentMessage ~= nil and string.find(sentMessage, "3 left"), "Must announce
 sentMessage = nil
 local outFin = env.pfQuestAnnounce.OnQuestUpdate("Bandit slain: 5/5")
 assert(outFin ~= nil and string.find(outFin, "Finished"), "Must announce Finished: got " .. tostring(outFin))
+
+-- QUEST_LOG_UPDATE while quest still has Bandit slain: 5/5 must keep dedup state
+env.GetNumPartyMembers = function() return 2 end
+env.GetNumQuestLogEntries = function() return 1 end
+env.GetQuestLogTitle = function(i) return "Bandit Hunt", 10, nil, nil, false end
+env.GetNumQuestLeaderBoards = function(i) return 1 end
+env.GetQuestLogLeaderBoard = function(j, i) return "Bandit slain: 5/5", "monster", 1 end
+env.pfQuestAnnounceFrame:FireScript("OnEvent", "QUEST_LOG_UPDATE")
+sentMessage = nil
+env.pfQuestAnnounce.OnQuestUpdate("Bandit slain: 5/5")
+assert(sentMessage == nil, "QUEST_LOG_UPDATE must not re-arm duplicate finish announcements for active quest")
+
+-- When objective leaves the quest log (or resets to 0/5), dedup state clears cleanly
+env.GetQuestLogLeaderBoard = function(j, i) return "Bandit slain: 0/5", "monster", false end
+env.pfQuestAnnounceFrame:FireScript("OnEvent", "QUEST_LOG_UPDATE")
+sentMessage = nil
+local reAccepted = env.pfQuestAnnounce.OnQuestUpdate("Bandit slain: 5/5")
+assert(reAccepted ~= nil and string.find(reAccepted, "Finished"),
+  "Reset/re-accepted quest must allow finishing announcement again")
 print("  ✓ PASS: Quest chat announcements verified")
 
 print("[TEST] Verifying AnnounceQuest quest link and turn-in wording...")

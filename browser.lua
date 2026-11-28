@@ -85,40 +85,40 @@ local function ResultButtonEnter()
 
       if unitData and unitData.lvl then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddDoubleLine(pfQuest_Loc["Level"], unitData.lvl, 1, 1, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Level", unitData.lvl, 1, 1, 0.8, 1, 1, 1)
       end
 
       if unitData and unitData.rnk then
         local rankText = nil
-        if unitData.rnk == 1 then rankText = pfQuest_Loc["Elite"] or "Elite"
-        elseif unitData.rnk == 2 then rankText = pfQuest_Loc["Rare Elite"] or "Rare Elite"
-        elseif unitData.rnk == 3 then rankText = pfQuest_Loc["Boss"] or "Boss"
-        elseif unitData.rnk == 4 then rankText = pfQuest_Loc["Rare"] or "Rare" end
+        if unitData.rnk == 1 then rankText = "Elite"
+        elseif unitData.rnk == 2 then rankText = "Rare Elite"
+        elseif unitData.rnk == 3 then rankText = "Boss"
+        elseif unitData.rnk == 4 then rankText = "Rare" end
         if rankText then
-          GameTooltip:AddDoubleLine(pfQuest_Loc["Classification"] or "Classification", rankText, 0.8, 0.8, 0.8, 1, 1, 0)
+          GameTooltip:AddDoubleLine("Classification", rankText, 0.8, 0.8, 0.8, 1, 1, 0)
         end
         if pfQuestLoot and pfQuestLoot.HasDrops and pfQuestLoot.HasDrops(id) then
-          GameTooltip:AddLine(pfQuest_Loc["Alt-Click To Show Item Drops"] or "Alt-Click To Show Item Drops", 0.6, 0.6, 0.6)
+          GameTooltip:AddLine("Alt-Click To Show Item Drops", 0.6, 0.6, 0.6)
         end
       end
 
-      local reactionStringA = "|c00ff0000" .. pfQuest_Loc["Hostile"] .. "|r"
-      local reactionStringH = "|c00ff0000" .. pfQuest_Loc["Hostile"] .. "|r"
+      local reactionStringA = "|c00ff0000" .. "Hostile" .. "|r"
+      local reactionStringH = "|c00ff0000" .. "Hostile" .. "|r"
       if unitData and unitData.fac then
         if unitData.fac == "AH" then
-          reactionStringA = "|c0000ff00" .. pfQuest_Loc["Friendly"] .. "|r"
-          reactionStringH = "|c0000ff00" .. pfQuest_Loc["Friendly"] .. "|r"
+          reactionStringA = "|c0000ff00" .. "Friendly" .. "|r"
+          reactionStringH = "|c0000ff00" .. "Friendly" .. "|r"
         elseif unitData.fac == "A" then
-          reactionStringA = "|c0000ff00" .. pfQuest_Loc["Friendly"] .. "|r"
+          reactionStringA = "|c0000ff00" .. "Friendly" .. "|r"
         elseif unitData.fac == "H" then
-          reactionStringH = "|c0000ff00" .. pfQuest_Loc["Friendly"] .. "|r"
+          reactionStringH = "|c0000ff00" .. "Friendly" .. "|r"
         end
       end
-      GameTooltip:AddLine("\n" .. pfQuest_Loc["Reaction"], 1, 1, 0.8)
-      GameTooltip:AddDoubleLine(pfQuest_Loc["Alliance"], reactionStringA, 1, 1, 1, 0, 0, 0)
-      GameTooltip:AddDoubleLine(pfQuest_Loc["Horde"], reactionStringH, 1, 1, 1, 0, 0, 0)
+      GameTooltip:AddLine("\n" .. "Reaction", 1, 1, 0.8)
+      GameTooltip:AddDoubleLine("Alliance", reactionStringA, 1, 1, 1, 0, 0, 0)
+      GameTooltip:AddDoubleLine("Horde", reactionStringH, 1, 1, 1, 0, 0, 0)
     end
-    GameTooltip:AddLine("\n" .. pfQuest_Loc["Location"], 1, 1, 0.8)
+    GameTooltip:AddLine("\n" .. "Location", 1, 1, 0.8)
     if pfDB[this.btype]["data"][id] and pfDB[this.btype]["data"][id]["coords"] then
       for _, data in pairs(pfDB[this.btype]["data"][id]["coords"]) do
         maps[data[3]] = maps[data[3]] or { count = 0 }
@@ -243,7 +243,7 @@ local function ResultButtonClickSpecial()
   local meta = { ["addon"] = "PFDB" }
   local maps = {}
   if this.buttonType == "O" or this.buttonType == "U" then
-    if this.selectState then
+    if pfBrowser.selectState then
       maps = pfDatabase:SearchItem(this:GetParent().name, meta)
     else
       maps = pfDatabase:SearchItemID(param, meta, nil, { [this.buttonType] = true })
@@ -264,8 +264,8 @@ local function ResultButtonEnterSpecial()
 
   -- unit
   if this.buttonType == "U" then
-    if items[id]["U"] then
-      GameTooltip:SetText(pfQuest_Loc["Looted from"], 0.3, 1, 0.8)
+    if items[id] and items[id]["U"] then
+      GameTooltip:SetText("Looted from", 0.3, 1, 0.8)
       for unitID in pairs(items[id]["U"]) do
         count = count + 1
         if count > tooltip_limit then
@@ -315,8 +315,8 @@ local function ResultButtonEnterSpecial()
 
   -- object
   elseif this.buttonType == "O" then
-    if items[id]["O"] then
-      GameTooltip:SetText(pfQuest_Loc["Looted from"], 0.3, 1, 0.8)
+    if items[id] and items[id]["O"] then
+      GameTooltip:SetText("Looted from", 0.3, 1, 0.8)
       for objectID in pairs(items[id]["O"]) do
         count = count + 1
         if count > tooltip_limit then
@@ -366,8 +366,8 @@ local function ResultButtonEnterSpecial()
 
   -- vendor
   elseif this.buttonType == "V" then
-    if items[id]["V"] then
-      GameTooltip:SetText(pfQuest_Loc["Sold by"], 0.3, 1, 0.8)
+    if items[id] and items[id]["V"] then
+      GameTooltip:SetText("Sold by", 0.3, 1, 0.8)
       for unitID, sellcount in pairs(items[id]["V"]) do
         count = count + 1
         if count > tooltip_limit then
@@ -387,7 +387,7 @@ local function ResultButtonEnterSpecial()
 
   if count > tooltip_limit then
     GameTooltip:AddLine(
-      "\n" .. pfQuest_Loc["and"] .. " " .. (count - tooltip_limit) .. " " .. pfQuest_Loc["others"],
+      "\n" .. "and" .. " " .. (count - tooltip_limit) .. " " .. "others",
       0.8,
       0.8,
       0.8
@@ -436,7 +436,8 @@ local function ResultButtonReload(self)
 
   -- actions by search type
   if self.btype == "quests" then
-    self.name = pfDB[self.btype]["loc"][self.id]["T"]
+    local qLoc = pfDB[self.btype] and pfDB[self.btype]["loc"] and pfDB[self.btype]["loc"][self.id]
+    self.name = (qLoc and qLoc["T"]) or self.name or UNKNOWN
     self.text:SetText("|cffffcc00|Hquest:0:0:0:0|h[" .. self.name .. "]|h|r")
   elseif self.btype == "units" or self.btype == "objects" then
     local level = pfDB[self.btype]["data"][self.id] and pfDB[self.btype]["data"][self.id]["lvl"] or ""
@@ -578,7 +579,7 @@ local function RefreshView(i, key, caption, truncated)
     pfBrowser.tabs[key].list.warn:SetJustifyH("CENTER")
     pfBrowser.tabs[key].list.warn:SetPoint("TOP", 5, -5)
     pfBrowser.tabs[key].list.warn:SetText(
-      "!! |cffffffff" .. pfQuest_Loc["Too many entries. Results shown"] .. ": " .. search_limit .. "|r !!"
+      "!! |cffffffff" .. "Too many entries. Results shown" .. ": " .. search_limit .. "|r !!"
     )
   end
 
@@ -589,7 +590,7 @@ local function RefreshView(i, key, caption, truncated)
   end
 
   pfBrowser.tabs[key].button:SetText(
-    pfQuest_Loc[caption] .. " " .. "|cffaaaaaa(" .. (truncated and "*" or i) .. ")"
+    caption .. " " .. "|cffaaaaaa(" .. (truncated and "*" or i) .. ")"
   )
   for j = i + 1, table.getn(pfBrowser.tabs[key].buttons) do
     if pfBrowser.tabs[key].buttons[j] then
@@ -627,23 +628,23 @@ local function CreateBrowseWindow(fname, name, parent, anchor, x, y)
 
   if fname == "units" then
     EnableTooltips(parent.tabs[fname].button, {
-      pfQuest_Loc["Units"],
-      pfQuest_Loc["Display related creatures and NPCs"],
+      "Units",
+      "Display related creatures and NPCs",
     })
   elseif fname == "objects" then
     EnableTooltips(parent.tabs[fname].button, {
-      pfQuest_Loc["Objects"],
-      pfQuest_Loc["Display related objects like ores, herbs, chests, etc."],
+      "Objects",
+      "Display related objects like ores, herbs, chests, etc.",
     })
   elseif fname == "items" then
     EnableTooltips(parent.tabs[fname].button, {
-      pfQuest_Loc["Items"],
-      pfQuest_Loc["Display related items"],
+      "Items",
+      "Display related items",
     })
   elseif fname == "quests" then
     EnableTooltips(parent.tabs[fname].button, {
-      pfQuest_Loc["Quests"],
-      pfQuest_Loc["Display related quests"],
+      "Quests",
+      "Display related quests",
     })
   end
 
@@ -791,8 +792,8 @@ pfBrowser.close:SetScript("OnClick", function()
   this:GetParent():Hide()
 end)
 EnableTooltips(pfBrowser.close, {
-  pfQuest_Loc["Close"],
-  pfQuest_Loc["Hide browser window"],
+  "Close",
+  "Hide browser window",
 })
 pfUI.api.SkinButton(pfBrowser.close, 1, 0.5, 0.5)
 
@@ -813,8 +814,8 @@ pfBrowser.journal:SetScript("OnClick", function()
   end
 end)
 EnableTooltips(pfBrowser.journal, {
-  pfQuest_Loc["Journal"],
-  pfQuest_Loc["Toggle completed quest browser"],
+  "Journal",
+  "Toggle completed quest browser",
 })
 pfUI.api.SkinButton(pfBrowser.journal)
 
@@ -828,12 +829,12 @@ end)
 pfBrowser.clean.text = pfBrowser.clean:CreateFontString("Caption", "LOW", "GameFontWhite")
 pfBrowser.clean.text:SetAllPoints(pfBrowser.clean)
 pfBrowser.clean.text:SetFont(pfUI.font_default, pfUI_config.global.font_size, "OUTLINE")
-pfBrowser.clean.text:SetText(pfQuest_Loc["Clean Map"])
+pfBrowser.clean.text:SetText("Clean Map")
 local width = pfBrowser.clean.text:GetStringWidth() > 90 and pfBrowser.clean.text:GetStringWidth() + 20 or 90
 pfBrowser.clean:SetWidth(width)
 EnableTooltips(pfBrowser.clean, {
-  pfQuest_Loc["Clean Map"],
-  pfQuest_Loc["Remove all manually searched objects from the map"],
+  "Clean Map",
+  "Remove all manually searched objects from the map",
 })
 pfUI.api.SkinButton(pfBrowser.clean)
 
@@ -848,7 +849,7 @@ pfBrowser.input = CreateFrame("EditBox", "pfQuestBrowserSearch", pfBrowser)
 pfBrowser.input:SetFont(pfUI.font_default, pfUI_config.global.font_size, "OUTLINE")
 pfBrowser.input:SetFontObject("GameFontDisable")
 pfBrowser.input:SetAutoFocus(false)
-pfBrowser.input:SetText(pfQuest_Loc["Search"])
+pfBrowser.input:SetText("Search")
 pfBrowser.input:SetJustifyH("LEFT")
 pfBrowser.input:SetPoint("TOPLEFT", pfBrowser, "TOPLEFT", 5, -30)
 pfBrowser.input:SetPoint("BOTTOMRIGHT", pfBrowser.clean, "BOTTOMLEFT", -5, 0)
@@ -909,7 +910,7 @@ pfBrowser.input:SetScript("OnEditFocusGained", function()
   this:HighlightText()
   this:SetFontObject("GameFontWhite")
   this.searchIcon:SetVertexColor(1.0, 1.0, 1.0)
-  if this:GetText() == pfQuest_Loc["Search"] then
+  if this:GetText() == "Search" then
     this:SetText("")
   end
   this.clearButton:Show()
@@ -920,7 +921,7 @@ pfBrowser.input:SetScript("OnEditFocusLost", function()
   this:SetFontObject("GameFontDisable")
   this.searchIcon:SetVertexColor(0.6, 0.6, 0.6)
   if this:GetText() == "" then
-    this:SetText(pfQuest_Loc["Search"])
+    this:SetText("Search")
     this.clearButton:Hide()
   end
 end)
@@ -930,7 +931,7 @@ local searchPending = false
 local searchText = ""
 pfBrowser.input:SetScript("OnTextChanged", function()
   local text = this:GetText()
-  if text == pfQuest_Loc["Search"] then
+  if text == "Search" then
     text = ""
   end
   searchText = text

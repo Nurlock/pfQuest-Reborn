@@ -276,7 +276,7 @@ pfQuest.queue = {}
 pfQuest.queueHead = 1
 pfQuest.queueTail = 1
 pfQuest.queueCount = 0 -- Track queue size to avoid O(n) tsize() calls
-pfQuest.abandon = ""
+pfQuest.abandoned = {}
 pfQuest.questlog = {}
 pfQuest.questlog_tmp = {}
 pfQuest.announcedQuests = {}
@@ -446,8 +446,9 @@ pfQuest:SetScript("OnUpdate", function()
 
         -- write pfQuest.questlog history
         local hkey = tonumber(entry[2]) or entry[2]
-        if entry[1] == pfQuest.abandon then
+        if pfQuest.abandoned[entry[1]] then
           pfQuest_history[hkey] = nil
+          pfQuest.abandoned[entry[1]] = nil
         else
           pfQuest_history[hkey] = { time(), UnitLevel("player") }
           if not (pfQuest.lock and pfQuest.lock > GetTime()) and not pfQuest.announcedQuests[entry[2]] then
@@ -480,9 +481,8 @@ pfQuest:SetScript("OnUpdate", function()
         if pfQuest.partyapi and pfQuest.partyapi.BroadcastQuestRemove then
           pfQuest.partyapi.BroadcastQuestRemove(entry[2], entry[1])
         end
-
-        pfQuest.abandon = ""
       else
+        pfQuest.abandoned[entry[1]] = nil
         if entry[4] == "NEW" then
           pfQuest:Debug("|cff55ff55New Quest: " .. entry[1] .. " (" .. entry[2] .. ")")
         else
@@ -778,7 +778,7 @@ end
 
 -- register popup dialog to copy urls
 StaticPopupDialogs["PFQUEST_URLCOPY"] = {
-  text = "|cff33ffccpf|cffffffffQuest " .. pfQuest_Loc["Online Search"],
+  text = "|cff33ffccpf|cffffffffQuest " .. "Online Search",
   button1 = "Close",
   hasEditBox = 1,
   hasWideEditBox = 1,
@@ -860,7 +860,7 @@ function pfQuest:AddQuestLogIntegration()
   pfQuest.buttonLanguage.txt = pfQuest.buttonLanguage:CreateFontString("pfQuestIDButton", "HIGH", "GameFontWhite")
   pfQuest.buttonLanguage.txt:SetAllPoints(pfQuest.buttonLanguage)
   pfQuest.buttonLanguage.txt:SetJustifyH("RIGHT")
-  pfQuest.buttonLanguage.txt:SetText("|cff000000[|cff333333" .. pfQuest_Loc["Translate"] .. "|cff000000]")
+  pfQuest.buttonLanguage.txt:SetText("|cff000000[|cff333333" .. "Translate" .. "|cff000000]")
 
   pfQuest.buttonLanguage:SetScript("OnClick", function(self)
     UIDropDownMenu_Initialize(self, function()
@@ -868,7 +868,7 @@ function pfQuest:AddQuestLogIntegration()
         pfQuest_config.translate = this.value
       end
       local info = {}
-      info.text = "|cffaaaaaa" .. pfQuest_Loc["Reset Language"]
+      info.text = "|cffaaaaaa" .. "Reset Language"
       info.value = nil
       info.func = func
       UIDropDownMenu_AddButton(info)
@@ -891,7 +891,7 @@ function pfQuest:AddQuestLogIntegration()
     if this.translate ~= pfQuest_config.translate then
       pfQuest.buttonLanguage.txt:SetText(
         "|cff000000[|cff3333ff"
-          .. (pfDB.locales[pfQuest_config.translate] or "|cff333333" .. pfQuest_Loc["Translate"])
+          .. (pfDB.locales[pfQuest_config.translate] or "|cff333333" .. "Translate")
           .. "|cff000000]"
       )
       this.translate = pfQuest_config.translate
@@ -931,7 +931,7 @@ function pfQuest:AddQuestLogIntegration()
   pfQuest.buttonShow = pfQuest.buttonShow or CreateFrame("Button", "pfQuestShow", dockFrame, "UIPanelButtonTemplate")
   pfQuest.buttonShow:SetWidth(70)
   pfQuest.buttonShow:SetHeight(20)
-  pfQuest.buttonShow:SetText(pfQuest_Loc["Show"])
+  pfQuest.buttonShow:SetText("Show")
   pfQuest.buttonShow:SetPoint("TOP", dockTitle, "TOP", -110, 0)
   pfQuest.buttonShow:SetScript("OnClick", function()
     local questIndex = GetQuestLogSelection()
@@ -950,7 +950,7 @@ function pfQuest:AddQuestLogIntegration()
   pfQuest.buttonHide = pfQuest.buttonHide or CreateFrame("Button", "pfQuestHide", dockFrame, "UIPanelButtonTemplate")
   pfQuest.buttonHide:SetWidth(70)
   pfQuest.buttonHide:SetHeight(20)
-  pfQuest.buttonHide:SetText(pfQuest_Loc["Hide"])
+  pfQuest.buttonHide:SetText("Hide")
   pfQuest.buttonHide:SetPoint("TOP", dockTitle, "TOP", -37, 0)
   pfQuest.buttonHide:SetScript("OnClick", function()
     local questIndex = GetQuestLogSelection()
@@ -965,7 +965,7 @@ function pfQuest:AddQuestLogIntegration()
   pfQuest.buttonClean = pfQuest.buttonClean or CreateFrame("Button", "pfQuestClean", dockFrame, "UIPanelButtonTemplate")
   pfQuest.buttonClean:SetWidth(70)
   pfQuest.buttonClean:SetHeight(20)
-  pfQuest.buttonClean:SetText(pfQuest_Loc["Clean"])
+  pfQuest.buttonClean:SetText("Clean")
   pfQuest.buttonClean:SetPoint("TOP", dockTitle, "TOP", 37, 0)
   pfQuest.buttonClean:SetScript("OnClick", function()
     pfMap:DeleteNode("PFQUEST")
@@ -974,7 +974,7 @@ function pfQuest:AddQuestLogIntegration()
   pfQuest.buttonReset = pfQuest.buttonReset or CreateFrame("Button", "pfQuestReset", dockFrame, "UIPanelButtonTemplate")
   pfQuest.buttonReset:SetWidth(70)
   pfQuest.buttonReset:SetHeight(20)
-  pfQuest.buttonReset:SetText(pfQuest_Loc["Reset"])
+  pfQuest.buttonReset:SetText("Reset")
   pfQuest.buttonReset:SetPoint("TOP", dockTitle, "TOP", 110, 0)
   pfQuest.buttonReset:SetScript("OnClick", function()
     pfQuest:ResetAll()
@@ -1084,57 +1084,28 @@ function pfQuest:AddWorldMapIntegration()
     UIDropDownMenu_JustifyText("RIGHT", pfQuest.mapButton)
   end
 
+  local trackingMethods = {
+    "All Quests",
+    "Tracked Quests",
+    "Manual Selection",
+    "Hide Quests",
+    "Current Zone",
+  }
+
   function pfQuest.mapButton:UpdateMenu()
     local function CreateEntries()
-      local info = {}
-      info.text = pfQuest_Loc["All Quests"]
-      info.checked = false
-      info.func = function()
+      local onClick = function()
         UIDropDownMenu_SetSelectedID(pfQuest.mapButton, this:GetID(), 0)
         pfQuest_config["trackingmethod"] = this:GetID()
         pfQuest:ResetAll()
       end
-      UIDropDownMenu_AddButton(info)
-
-      local info = {}
-      info.text = pfQuest_Loc["Tracked Quests"]
-      info.checked = false
-      info.func = function()
-        UIDropDownMenu_SetSelectedID(pfQuest.mapButton, this:GetID(), 0)
-        pfQuest_config["trackingmethod"] = this:GetID()
-        pfQuest:ResetAll()
+      for _, label in ipairs(trackingMethods) do
+        local info = {}
+        info.text = label
+        info.checked = false
+        info.func = onClick
+        UIDropDownMenu_AddButton(info)
       end
-      UIDropDownMenu_AddButton(info)
-
-      local info = {}
-      info.text = pfQuest_Loc["Manual Selection"]
-      info.checked = false
-      info.func = function()
-        UIDropDownMenu_SetSelectedID(pfQuest.mapButton, this:GetID(), 0)
-        pfQuest_config["trackingmethod"] = this:GetID()
-        pfQuest:ResetAll()
-      end
-      UIDropDownMenu_AddButton(info)
-
-      local info = {}
-      info.text = pfQuest_Loc["Hide Quests"]
-      info.checked = false
-      info.func = function()
-        UIDropDownMenu_SetSelectedID(pfQuest.mapButton, this:GetID(), 0)
-        pfQuest_config["trackingmethod"] = this:GetID()
-        pfQuest:ResetAll()
-      end
-      UIDropDownMenu_AddButton(info)
-
-      local info = {}
-      info.text = pfQuest_Loc["Current Zone"]
-      info.checked = false
-      info.func = function()
-        UIDropDownMenu_SetSelectedID(pfQuest.mapButton, this:GetID(), 0)
-        pfQuest_config["trackingmethod"] = this:GetID()
-        pfQuest:ResetAll()
-      end
-      UIDropDownMenu_AddButton(info)
     end
 
     UIDropDownMenu_Initialize(pfQuest.mapButton, CreateEntries)
@@ -1208,8 +1179,11 @@ end
 -- Save the abandoned questname to remove from history
 local HookAbandonQuest = AbandonQuest
 AbandonQuest = function()
-  pfQuest.abandon = GetAbandonQuestName()
-  HookAbandonQuest()
+  local name = GetAbandonQuestName()
+  if name and name ~= "" then
+    pfQuest.abandoned[name] = true
+  end
+  if HookAbandonQuest then HookAbandonQuest() end
 end
 
 local function UpdateQuestLevel(button, id)
@@ -1347,11 +1321,11 @@ if not GetQuestLink then -- Allow to send questlinks from questlog
       queststate = pfQuest.questlog[id] and 1 or queststate
 
       if queststate == 0 then
-        ItemRefTooltip:AddLine(pfQuest_Loc["You don't have this quest."] .. "\n\n", 1, 0.5, 0.5)
+        ItemRefTooltip:AddLine("You don't have this quest." .. "\n\n", 1, 0.5, 0.5)
       elseif queststate == 1 then
-        ItemRefTooltip:AddLine(pfQuest_Loc["You are on this quest."] .. "\n\n", 1, 1, 0.5)
+        ItemRefTooltip:AddLine("You are on this quest." .. "\n\n", 1, 1, 0.5)
       elseif queststate == 2 then
-        ItemRefTooltip:AddLine(pfQuest_Loc["You already did this quest."] .. "\n\n", 0.5, 1, 0.5)
+        ItemRefTooltip:AddLine("You already did this quest." .. "\n\n", 0.5, 1, 0.5)
       end
 
       -- add database entries if existing
@@ -1376,7 +1350,7 @@ if not GetQuestLink then -- Allow to send questlinks from questlog
           local questlevel = tonumber(pfDB["quests"]["data"][id]["min"])
           local color = pfQuestCompat.GetDifficultyColor(questlevel)
           ItemRefTooltip:AddLine(
-            "|cffffffff" .. pfQuest_Loc["Required Level"] .. ": |r" .. questlevel,
+            "|cffffffff" .. "Required Level" .. ": |r" .. questlevel,
             color.r,
             color.g,
             color.b
@@ -1387,7 +1361,7 @@ if not GetQuestLink then -- Allow to send questlinks from questlog
           local questlevel = tonumber(pfDB["quests"]["data"][id]["lvl"])
           local color = pfQuestCompat.GetDifficultyColor(questlevel)
           ItemRefTooltip:AddLine(
-            "|cffffffff" .. pfQuest_Loc["Quest Level"] .. ": |r" .. questlevel,
+            "|cffffffff" .. "Quest Level" .. ": |r" .. questlevel,
             color.r,
             color.g,
             color.b
@@ -1433,7 +1407,7 @@ else
         local questlevel = tonumber(pfDB["quests"]["data"][id]["min"])
         local color = pfQuestCompat.GetDifficultyColor(questlevel)
         ItemRefTooltip:AddLine(
-          "|cffffffff" .. pfQuest_Loc["Required Level"] .. ": |r" .. questlevel,
+          "|cffffffff" .. "Required Level" .. ": |r" .. questlevel,
           color.r,
           color.g,
           color.b
@@ -1444,7 +1418,7 @@ else
         local questlevel = tonumber(pfDB["quests"]["data"][id]["lvl"])
         local color = pfQuestCompat.GetDifficultyColor(questlevel)
         ItemRefTooltip:AddLine(
-          "|cffffffff" .. pfQuest_Loc["Quest Level"] .. ": |r" .. questlevel,
+          "|cffffffff" .. "Quest Level" .. ": |r" .. questlevel,
           color.r,
           color.g,
           color.b

@@ -9,32 +9,14 @@ local objectiveState = {}
 -- fires per loot tick; two full log scans per tick does not scale in raids.
 local objectiveCache = {}
 
-local function GetQuestNameForObjective(objectiveName)
-  local numQuestLogEntries = GetNumQuestLogEntries and GetNumQuestLogEntries() or 0
-  for pass = 1, 2 do
-    for i = 1, numQuestLogEntries do
-      local questTitle, _, _, _, isHeader = GetQuestLogTitle(i)
-      if not isHeader and questTitle then
-        local numObjectives = GetNumQuestLeaderBoards and GetNumQuestLeaderBoards(i) or 0
-        for j = 1, numObjectives do
-          local description = GetQuestLogLeaderBoard(j, i)
-          if description then
-            local objName = string.match(description, "(.*):%s*[-%d]+%s*/%s*[-%d]+%s*$")
-            if objName and (string.lower(objName) == string.lower(objectiveName)
-                or pass == 2 and string.find(string.lower(objName), string.lower(objectiveName), 1, true)) then
-              local link = GetQuestLink and GetQuestLink(i)
-              return link or questTitle
-            end
-          end
-        end
-      end
-    end
-  end
-  return nil
+local function ParseObjectiveLine(text)
+  return string.match(text, "(.*):%s*([-%d]+)%s*/%s*([-%d]+)%s*$")
 end
 
-local function GetItemIdForObjective(objectiveName)
+local function GetObjectiveQuestInfo(objectiveName)
   local numQuestLogEntries = GetNumQuestLogEntries and GetNumQuestLogEntries() or 0
+  local lowerTarget = string.lower(objectiveName)
+  local questName, matchedItemId = nil, nil
   for pass = 1, 2 do
     for i = 1, numQuestLogEntries do
       local questTitle, _, _, _, isHeader = GetQuestLogTitle(i)
@@ -43,21 +25,31 @@ local function GetItemIdForObjective(objectiveName)
         for j = 1, numObjectives do
           local description = GetQuestLogLeaderBoard(j, i)
           if description then
-            local objName = string.match(description, "(.*):%s*[-%d]+%s*/%s*[-%d]+%s*$")
-            if objName and (string.lower(objName) == string.lower(objectiveName)
-                or pass == 2 and string.find(string.lower(objName), string.lower(objectiveName), 1, true)) then
+            local objName = ParseObjectiveLine(description)
+            local lowerObj = objName and string.lower(objName)
+            if lowerObj and (lowerObj == lowerTarget
+                or (pass == 2 and string.find(lowerObj, lowerTarget, 1, true))) then
               local link = GetQuestLink and GetQuestLink(i)
-              local questId = link and tonumber(string.match(link, "quest:(%d+)"))
-              if questId and pfDB and pfDB["quests"] and pfDB["quests"]["data"] then
-                local qData = pfDB["quests"]["data"][questId]
-                if qData and qData["obj"] and qData["obj"]["I"] then
-                  for _, itemId in pairs(qData["obj"]["I"]) do
-                    local iname = GetItemInfo(itemId)
-                    if iname and string.find(string.lower(objectiveName), string.lower(iname), 1, true) then
-                      return itemId
+              if not questName then
+                questName = link or questTitle
+              end
+              if not matchedItemId then
+                local questId = link and tonumber(string.match(link, "quest:(%d+)"))
+                if questId and pfDB and pfDB["quests"] and pfDB["quests"]["data"] then
+                  local qData = pfDB["quests"]["data"][questId]
+                  if qData and qData["obj"] and qData["obj"]["I"] then
+                    for _, itemId in pairs(qData["obj"]["I"]) do
+                      local iname = GetItemInfo(itemId)
+                      if iname and string.find(lowerTarget, string.lower(iname), 1, true) then
+                        matchedItemId = itemId
+                        break
+                      end
                     end
                   end
                 end
+              end
+              if questName and matchedItemId then
+                return questName, matchedItemId
               end
             end
           end
@@ -65,7 +57,7 @@ local function GetItemIdForObjective(objectiveName)
       end
     end
   end
-  return nil
+  return questName, matchedItemId
 end
 
 pfQuestAnnounce.OnQuestUpdate = function(message)
@@ -78,7 +70,7 @@ pfQuestAnnounce.OnQuestUpdate = function(message)
     return
   end
 
-  local itemName, numItems, numNeeded = string.match(message, "(.*):%s*([-%d]+)%s*/%s*([-%d]+)%s*$")
+  local itemName, numItems, numNeeded = ParseObjectiveLine(message)
   if not (itemName and numItems and numNeeded) then
     return
   end
@@ -115,8 +107,7 @@ pfQuestAnnounce.OnQuestUpdate = function(message)
   if cached then
     questName, itemId = cached.questName, cached.itemId
   else
-    questName = GetQuestNameForObjective(itemName)
-    itemId = GetItemIdForObjective(itemName)
+    questName, itemId = GetObjectiveQuestInfo(itemName)
     objectiveCache[itemName] = { questName = questName, itemId = itemId }
   end
   local itemLink = nil
@@ -192,13 +183,46 @@ pfQuestAnnounce.AnnounceQuest = function(questId, title, isTurnIn)
   end
 end
 
+local function PruneObjectiveState()
+  if not next(objectiveState) then return end
+  local numEntries = GetNumQuestLogEntries and GetNumQuestLogEntries() or 0
+  if numEntries == 0 then return end
+  local activeCounts = {}
+  for i = 1, numEntries do
+    local questTitle, _, _, _, isHeader = GetQuestLogTitle(i)
+    if not isHeader and questTitle then
+      local numObjectives = GetNumQuestLeaderBoards and GetNumQuestLeaderBoards(i) or 0
+      for j = 1, numObjectives do
+        local description = GetQuestLogLeaderBoard(j, i)
+        if description then
+          local objName, cur = ParseObjectiveLine(description)
+          if objName then
+            local n = tonumber(cur) or 0
+            local lower = string.lower(objName)
+            if not activeCounts[lower] or n < activeCounts[lower] then
+              activeCounts[lower] = n
+            end
+          end
+        end
+      end
+    end
+  end
+  for name, st in pairs(objectiveState) do
+    local lowerName = string.lower(name)
+    local cur = activeCounts[lowerName]
+    if cur == nil or cur < st.lastCount then
+      objectiveState[name] = nil
+    end
+  end
+end
+
 local frame = CreateFrame("Frame", "pfQuestAnnounceFrame")
 frame:RegisterEvent("UI_INFO_MESSAGE")
 frame:RegisterEvent("QUEST_LOG_UPDATE")
 frame:SetScript("OnEvent", function(self, event, msg)
   if event == "QUEST_LOG_UPDATE" then
     objectiveCache = {}
-    objectiveState = {}
+    PruneObjectiveState()
   elseif event == "UI_INFO_MESSAGE" and msg then
     pfQuestAnnounce.OnQuestUpdate(msg)
   end

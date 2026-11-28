@@ -93,11 +93,6 @@ local minimap_zoom = {
 
 local unifiedcache = {}
 
--- used to store/cache combined meta data across nodes of
--- the same kind to avoid duplicating data for each pin
--- the objects here get directly attached to the pfMap nodes
-local similar_nodes = {}
-
 -- Coordinate parse cache (shared between UpdateNodes and UpdateMinimap)
 local coord_cache = {}
 
@@ -419,6 +414,33 @@ local function TooltipHasQuest(tip, questTitle)
   return false
 end
 
+-- Quest log scan cache: ShowTooltip is called once per node meta on hover,
+-- and each call scanned the full quest log. This hoists the scan to at most
+-- once per second and turns per-meta lookups into O(1) table reads.
+local questLogCache, questLogCacheTime = nil, 0
+local sanitizeKilled, sanitizeFound
+
+local function GetQuestLogByTitle()
+  local now = GetTime()
+  if questLogCache and now - questLogCacheTime < 1 then
+    return questLogCache
+  end
+  questLogCacheTime = now
+  questLogCache = {}
+  for qid = 1, GetNumQuestLogEntries() do
+    local qtitle, _, _, _, _, complete = compat.GetQuestLogTitle(qid)
+    if qtitle and not questLogCache[qtitle] then
+      local objectives = {}
+      for i = 1, GetNumQuestLeaderBoards(qid) or 0 do
+        local text, otype, finished = GetQuestLogLeaderBoard(i, qid)
+        objectives[i] = { text = text, type = otype, finished = finished }
+      end
+      questLogCache[qtitle] = { complete = complete, objectives = objectives }
+    end
+  end
+  return questLogCache
+end
+
 function pfMap:ShowTooltip(meta, tooltip)
   local catch = nil
   local catch_obj = nil
@@ -430,86 +452,86 @@ function pfMap:ShowTooltip(meta, tooltip)
       return
     end
 
-    -- scan all quest entries for matches
-    for qid = 1, GetNumQuestLogEntries() do
-      local qtitle, _, _, _, _, complete = compat.GetQuestLogTitle(qid)
+    -- look up cached quest log data (rebuilt at most once per second)
+    if not sanitizeKilled then
+      sanitizeKilled = pfUI.api.SanitizePattern(QUEST_MONSTERS_KILLED)
+      sanitizeFound = pfUI.api.SanitizePattern(QUEST_OBJECTS_FOUND)
+    end
 
-      if meta["quest"] == qtitle then
-        -- handle active quests
-        local objectives = GetNumQuestLeaderBoards(qid)
-        catch = true
+    local qdata = GetQuestLogByTitle()[meta["quest"]]
+    if qdata then
+      -- handle active quests
+      catch = true
 
-        local symbol = (complete or objectives == 0) and "|cff555555[|cffffcc00?|cff555555]|r "
-          or "|cff555555[|cffffcc00!|cff555555]|r "
-        tooltip:AddLine(symbol .. meta["quest"], 1, 1, 0)
+      local numObjectives = table.getn(qdata.objectives)
+      local symbol = (qdata.complete or numObjectives == 0) and "|cff555555[|cffffcc00?|cff555555]|r "
+        or "|cff555555[|cffffcc00!|cff555555]|r "
+      tooltip:AddLine(symbol .. meta["quest"], 1, 1, 0)
 
-        if objectives then
-          for i = 1, objectives, 1 do
-            local text, type, finished = GetQuestLogLeaderBoard(i, qid)
+      for i = 1, numObjectives do
+        local obj = qdata.objectives[i]
+        local text, otype = obj.text, obj.type
 
-            if type == "monster" then
-              -- kill
-              local i, j, monsterName, objNum, objNeeded =
-                strfind(text, pfUI.api.SanitizePattern(QUEST_MONSTERS_KILLED))
-              if monsterName and meta["spawn"] == monsterName then
-                catch_obj = true
-                local r, g, b = pfMap.tooltip:GetColor(objNum, objNeeded)
-                tooltip:AddLine("|cffaaaaaa- |r" .. monsterName .. ": " .. objNum .. "/" .. objNeeded, r, g, b)
-              end
-            elseif table.getn(meta["item"]) > 0 and type == "item" and meta["droprate"] then
-              -- loot
-              local i, j, itemName, objNum, objNeeded = strfind(text, pfUI.api.SanitizePattern(QUEST_OBJECTS_FOUND))
+        if otype == "monster" then
+          -- kill
+          local _, _, monsterName, objNum, objNeeded = strfind(text, sanitizeKilled)
+          if monsterName and meta["spawn"] == monsterName then
+            catch_obj = true
+            local r, g, b = pfMap.tooltip:GetColor(objNum, objNeeded)
+            tooltip:AddLine("|cffaaaaaa- |r" .. monsterName .. ": " .. objNum .. "/" .. objNeeded, r, g, b)
+          end
+        elseif table.getn(meta["item"]) > 0 and otype == "item" and meta["droprate"] then
+          -- loot
+          local _, _, itemName, objNum, objNeeded = strfind(text, sanitizeFound)
 
-              for mid, item in pairs(meta["item"]) do
-                if item == itemName then
-                  catch_obj = true
-                  local r, g, b = pfMap.tooltip:GetColor(objNum, objNeeded)
-                  local dr, dg, db = pfMap.tooltip:GetColor(tonumber(meta["droprate"]), 100)
-                  local lootcolor = string.format("%02x%02x%02x", dr * 255, dg * 255, db * 255)
-                  tooltip:AddLine(
-                    "|cffaaaaaa- |r"
-                      .. itemName
-                      .. ": "
-                      .. objNum
-                      .. "/"
-                      .. objNeeded
-                      .. " |cff555555[|cff"
-                      .. lootcolor
-                      .. meta["droprate"]
-                      .. "%|cff555555]",
-                    r,
-                    g,
-                    b
-                  )
-                end
-              end
-            elseif table.getn(meta["item"]) > 0 and type == "item" and meta["sellcount"] then
-              -- vendor
-              local i, j, itemName, objNum, objNeeded = strfind(text, pfUI.api.SanitizePattern(QUEST_OBJECTS_FOUND))
+          for mid, item in pairs(meta["item"]) do
+            if item == itemName then
+              catch_obj = true
+              local r, g, b = pfMap.tooltip:GetColor(objNum, objNeeded)
+              local dr, dg, db = pfMap.tooltip:GetColor(tonumber(meta["droprate"]), 100)
+              local lootcolor = string.format("%02x%02x%02x", dr * 255, dg * 255, db * 255)
+              tooltip:AddLine(
+                "|cffaaaaaa- |r"
+                  .. itemName
+                  .. ": "
+                  .. objNum
+                  .. "/"
+                  .. objNeeded
+                  .. " |cff555555[|cff"
+                  .. lootcolor
+                  .. meta["droprate"]
+                  .. "%|cff555555]",
+                r,
+                g,
+                b
+              )
+            end
+          end
+        elseif table.getn(meta["item"]) > 0 and otype == "item" and meta["sellcount"] then
+          -- vendor
+          local _, _, itemName, objNum, objNeeded = strfind(text, sanitizeFound)
 
-              for mid, item in pairs(meta["item"]) do
-                if item == itemName then
-                  catch_obj = true
-                  local r, g, b = pfMap.tooltip:GetColor(objNum, objNeeded)
-                  local sellcount = tonumber(meta["sellcount"]) > 0
-                      and " |cff555555[|cffcccccc" .. meta["sellcount"] .. "x" .. "|cff555555]"
-                    or ""
-                  tooltip:AddLine(
-                    "|cffaaaaaa- |r"
-                      .. pfQuest_Loc["Buy"]
-                      .. ": "
-                      .. itemName
-                      .. ": "
-                      .. objNum
-                      .. "/"
-                      .. objNeeded
-                      .. sellcount,
-                    r,
-                    g,
-                    b
-                  )
-                end
-              end
+          for mid, item in pairs(meta["item"]) do
+            if item == itemName then
+              catch_obj = true
+              local r, g, b = pfMap.tooltip:GetColor(objNum, objNeeded)
+              local sellcount = tonumber(meta["sellcount"]) > 0
+                  and " |cff555555[|cffcccccc" .. meta["sellcount"] .. "x" .. "|cff555555]"
+                or ""
+              tooltip:AddLine(
+                "|cffaaaaaa- |r"
+                  .. "Buy"
+                  .. ": "
+                  .. itemName
+                  .. ": "
+                  .. objNum
+                  .. "/"
+                  .. objNeeded
+                  .. sellcount,
+                r,
+                g,
+                b
+              )
             end
           end
         end
@@ -518,7 +540,7 @@ function pfMap:ShowTooltip(meta, tooltip)
 
     if not catch then
       if meta["partyMember"] then
-        tooltip:AddLine("|cff555555[|cff33ffcc!|cff555555]|r " .. (meta["quest"] or "?") .. " (|cff33ffcc" .. (pfQuest_Loc["Party: "] or "Party: ") .. meta["partyMember"] .. "|r)", 1, 1, 0.7)
+        tooltip:AddLine("|cff555555[|cff33ffcc!|cff555555]|r " .. (meta["quest"] or "?") .. " (|cff33ffcc" .. ("Party: " or "Party: ") .. meta["partyMember"] .. "|r)", 1, 1, 0.7)
       else
         tooltip:AddLine("|cff555555[|cffffcc00!|cff555555]|r " .. meta["quest"], 1, 1, 0.7)
       end
@@ -548,7 +570,7 @@ function pfMap:ShowTooltip(meta, tooltip)
           local sellcount = tonumber(meta["sellcount"]) > 0
               and " |cff555555[|cffcccccc" .. meta["sellcount"] .. "x" .. "|cff555555]"
             or ""
-          tooltip:AddLine("|cffaaaaaa- |r" .. pfQuest_Loc["Buy"] .. ": " .. item .. sellcount, 0.7, 0.7, 0.7)
+          tooltip:AddLine("|cffaaaaaa- |r" .. "Buy" .. ": " .. item .. sellcount, 0.7, 0.7, 0.7)
         end
       end
 
@@ -556,7 +578,7 @@ function pfMap:ShowTooltip(meta, tooltip)
         catchFallback = true
         tooltip:AddLine(
           "|cffaaaaaa- |r"
-            .. (meta["spawntype"] and meta["spawntype"] == "Trigger" and pfQuest_Loc["Explore"] or meta["spawn"]),
+            .. (meta["spawntype"] and meta["spawntype"] == "Trigger" and "Explore" or meta["spawn"]),
           0.7,
           0.7,
           0.7
@@ -570,9 +592,9 @@ function pfMap:ShowTooltip(meta, tooltip)
           tooltip:AddLine(pfDatabase:FormatQuestText(texts["O"]), 1, 1, 0.9, true)
         end
 
-        local qlvlstr = pfQuest_Loc["Level"] .. ": " .. pfMap:HexDifficultyColor(meta["qlvl"]) .. meta["qlvl"] .. "|r"
+        local qlvlstr = "Level" .. ": " .. pfMap:HexDifficultyColor(meta["qlvl"]) .. meta["qlvl"] .. "|r"
         local qminstr = meta["qmin"]
-            and " / " .. pfQuest_Loc["Required"] .. ": " .. pfMap:HexDifficultyColor(meta["qmin"], true) .. meta["qmin"] .. "|r"
+            and " / " .. "Required" .. ": " .. pfMap:HexDifficultyColor(meta["qmin"], true) .. meta["qmin"] .. "|r"
           or ""
         tooltip:AddLine("|cffaaaaaa- |r" .. qlvlstr .. qminstr, 0.8, 0.8, 0.8)
       end
@@ -600,12 +622,12 @@ function pfMap:ShowTooltip(meta, tooltip)
       local sellcount = tonumber(meta["sellcount"]) > 0
           and " |cff555555[|cffcccccc" .. meta["sellcount"] .. "x" .. "|cff555555]"
         or ""
-      tooltip:AddLine(pfQuest_Loc["Vendor"] .. ": " .. item .. sellcount, 1, 1, 1)
+      tooltip:AddLine("Vendor" .. ": " .. item .. sellcount, 1, 1, 1)
     elseif meta["item"][1] then
       local item = meta["itemlink"] or "[" .. meta["item"][1] .. "]"
       local r, g, b = pfMap.tooltip:GetColor(tonumber(meta["droprate"]), 100)
       tooltip:AddLine(
-        "|cffffffff" .. pfQuest_Loc["Loot"] .. ": " .. item .. " |cff555555[|r" .. meta["droprate"] .. "%|cff555555]",
+        "|cffffffff" .. "Loot" .. ": " .. item .. " |cff555555[|r" .. meta["droprate"] .. "%|cff555555]",
         r,
         g,
         b
@@ -883,7 +905,7 @@ end
 -- shortcut: suffix is a decimal questid by construction (NodeStoreKey).
 local function DisplayTitle(key, node)
   if node and node.title then return node.title end
-  if node and node.quest and type(key) == "string" then
+  if type(key) == "string" then
     local s = strfind(key, "\1", 1, true)
     if s then return strsub(key, 1, s - 1) end
   end
@@ -923,22 +945,10 @@ function pfMap:AddNode(meta)
   local map = meta["zone"]
   local coords = meta["x"] .. "|" .. meta["y"]
   local title = meta["title"]
-  local questid = meta["questid"]
   local storeKey = NodeStoreKey(title, meta)
   local layer = GetLayerByTexture(meta["texture"])
   local spawn = meta["spawn"]
   local item = meta["item"]
-
-  local sindex = string.format(
-    "%s:%s:%s:%s:%s:%s",
-    (addon or ""),
-    (map or ""),
-    (coords or ""),
-    (title or ""),
-    (layer or ""),
-    (spawn or ""),
-    (item or "")
-  )
 
   -- use prioritized clusters
   if layer >= 9 and meta["priority"] then
@@ -981,17 +991,16 @@ function pfMap:AddNode(meta)
     end
   end
 
-  -- create new combined data node from given meta data
-  if not similar_nodes[sindex] then
-    similar_nodes[sindex] = {}
-    for key, val in pairs(meta) do
-      similar_nodes[sindex][key] = val
-    end
-    similar_nodes[sindex].item = { [1] = item }
+  -- create new node table from given meta data (unshared so DeleteNode
+  -- followed by AddNode never resurrects stale .item entries or cross-quest meta)
+  local node = {}
+  for key, val in pairs(meta) do
+    node[key] = val
   end
+  node.item = { [1] = item }
 
-  -- set current node to combined node
-  pfMap.nodes[addon][map][coords][storeKey] = similar_nodes[sindex]
+  -- set current node
+  pfMap.nodes[addon][map][coords][storeKey] = node
 
   -- mark this coord's node table dirty so UpdateNodes knows to reprocess it
   pfMap.dirtyNodes[pfMap.nodes[addon][map][coords]] = true
@@ -1039,7 +1048,7 @@ function pfMap:AddNode(meta)
   if spawn and title then
     pfMap.tooltips[spawn] = pfMap.tooltips[spawn] or {}
     pfMap.tooltips[spawn][title] = pfMap.tooltips[spawn][title] or {}
-    pfMap.tooltips[spawn][title][map] = pfMap.tooltips[spawn][title][map] or similar_nodes[sindex]
+    pfMap.tooltips[spawn][title][map] = pfMap.tooltips[spawn][title][map] or node
 
     -- maintain reverse tooltip index for O(1) DeleteNode
     if not pfMap.tooltipIndex[title] then
@@ -1112,7 +1121,6 @@ function pfMap:DeleteNode(addon, title)
     pfMap.dirtyNodes = {}
     pfMap.dirtyMaps = {}
     pfMap.unifiedcache = {}
-    for k in pairs(similar_nodes) do similar_nodes[k] = nil end
   elseif not title then
     -- wipe all nodes for this addon; clean up both reverse indexes
     if pfMap.titleIndex[addon] then
@@ -1134,88 +1142,93 @@ function pfMap:DeleteNode(addon, title)
       pfMap.titleIndex[addon] = nil
     end
     pfMap.nodes[addon] = nil
-  elseif pfMap.titleIndex[addon] and pfMap.titleIndex[addon][title] then
-    -- fast path: use reverse index to find exactly which (map, coords) to clear.
-    -- A title may own several id-scoped storage keys; clear them all.
-    for map, coords_set in pairs(pfMap.titleIndex[addon][title]) do
-      pfMap.dirtyMaps[map] = true
-      if pfMap.nodes[addon] and pfMap.nodes[addon][map] then
-        for coords in pairs(coords_set) do
-          if pfMap.nodes[addon][map][coords] then
-            for key in pairs(pfMap.nodes[addon][map][coords]) do
-              if TitleKeyMatches(key, title) then
-                pfMap.nodes[addon][map][coords][key] = nil
+  else
+    -- Use the display title for the reverse-index lookup (fast path), but the
+    -- raw key for TitleKeyMatches so an id-scoped key deletes only its own quest.
+    local indexKey = DisplayTitle(title)
+    if pfMap.titleIndex[addon] and pfMap.titleIndex[addon][indexKey] then
+      -- fast path: use reverse index to find exactly which (map, coords) to clear.
+      -- A title may own several id-scoped storage keys; clear them all.
+      for map, coords_set in pairs(pfMap.titleIndex[addon][indexKey]) do
+        pfMap.dirtyMaps[map] = true
+        if pfMap.nodes[addon] and pfMap.nodes[addon][map] then
+          for coords in pairs(coords_set) do
+            if pfMap.nodes[addon][map][coords] then
+              for key in pairs(pfMap.nodes[addon][map][coords]) do
+                if TitleKeyMatches(key, title) then
+                  pfMap.nodes[addon][map][coords][key] = nil
+                end
+              end
+              if IsEmpty(pfMap.nodes[addon][map][coords]) then
+                pfMap.nodes[addon][map][coords] = nil
+              else
+                -- coord survives with remaining titles; reprocess on next UpdateNodes
+                pfMap.dirtyNodes[pfMap.nodes[addon][map][coords]] = true
               end
             end
-            if IsEmpty(pfMap.nodes[addon][map][coords]) then
-              pfMap.nodes[addon][map][coords] = nil
-            else
-              -- coord survives with remaining titles; reprocess on next UpdateNodes
-              pfMap.dirtyNodes[pfMap.nodes[addon][map][coords]] = true
+          end
+        end
+      end
+      pfMap.titleIndex[addon][indexKey] = nil
+
+      -- clean up tooltip entries for this title using the reverse tooltip index
+      local spawns = pfMap.tooltipIndex[indexKey]
+      if spawns then
+        for spawn in pairs(spawns) do
+          if pfMap.tooltips[spawn] then
+            pfMap.tooltips[spawn][indexKey] = nil
+            if IsEmpty(pfMap.tooltips[spawn]) then
+              pfMap.tooltips[spawn] = nil
             end
           end
         end
+        pfMap.tooltipIndex[indexKey] = nil
       end
-    end
-    pfMap.titleIndex[addon][title] = nil
 
-    -- clean up tooltip entries for this title using the reverse tooltip index
-    local spawns = pfMap.tooltipIndex[title]
-    if spawns then
-      for spawn in pairs(spawns) do
-        if pfMap.tooltips[spawn] then
-          pfMap.tooltips[spawn][title] = nil
-          if IsEmpty(pfMap.tooltips[spawn]) then
-            pfMap.tooltips[spawn] = nil
-          end
-        end
-      end
-      pfMap.tooltipIndex[title] = nil
-    end
-
-    -- unifiedcache is keyed by title+questid: drop every key under this title
-    if pfMap.unifiedcache then
-      for key in pairs(pfMap.unifiedcache) do
-        if TitleKeyMatches(key, title) then
-          pfMap.unifiedcache[key] = nil
-        end
-      end
-    end
-  elseif pfMap.nodes[addon] then
-    -- fallback: linear scan over pfMap.nodes[addon] if reverse index had a miss
-    for map, coords_tbl in pairs(pfMap.nodes[addon]) do
-      for coords, titles in pairs(coords_tbl) do
-        for key in pairs(titles) do
+      -- unifiedcache is keyed by title+questid: drop every key under this title
+      if pfMap.unifiedcache then
+        for key in pairs(pfMap.unifiedcache) do
           if TitleKeyMatches(key, title) then
-            titles[key] = nil
-            pfMap.dirtyMaps[map] = true
-          end
-        end
-        if IsEmpty(titles) then
-          coords_tbl[coords] = nil
-        else
-          pfMap.dirtyNodes[titles] = true
-        end
-      end
-    end
-
-    local spawns = pfMap.tooltipIndex and pfMap.tooltipIndex[title]
-    if spawns then
-      for spawn in pairs(spawns) do
-        if pfMap.tooltips[spawn] then
-          pfMap.tooltips[spawn][title] = nil
-          if IsEmpty(pfMap.tooltips[spawn]) then
-            pfMap.tooltips[spawn] = nil
+            pfMap.unifiedcache[key] = nil
           end
         end
       end
-      pfMap.tooltipIndex[title] = nil
-    end
+    elseif pfMap.nodes[addon] then
+      -- fallback: linear scan over pfMap.nodes[addon] if reverse index had a miss
+      for map, coords_tbl in pairs(pfMap.nodes[addon]) do
+        for coords, titles in pairs(coords_tbl) do
+          for key in pairs(titles) do
+            if TitleKeyMatches(key, title) then
+              titles[key] = nil
+              pfMap.dirtyMaps[map] = true
+            end
+          end
+          if IsEmpty(titles) then
+            coords_tbl[coords] = nil
+          else
+            pfMap.dirtyNodes[titles] = true
+          end
+        end
+      end
 
-    if pfMap.unifiedcache then
-      for key in pairs(pfMap.unifiedcache) do
-        if TitleKeyMatches(key, title) then
-          pfMap.unifiedcache[key] = nil
+      local spawns = pfMap.tooltipIndex and pfMap.tooltipIndex[title]
+      if spawns then
+        for spawn in pairs(spawns) do
+          if pfMap.tooltips[spawn] then
+            pfMap.tooltips[spawn][title] = nil
+            if IsEmpty(pfMap.tooltips[spawn]) then
+              pfMap.tooltips[spawn] = nil
+            end
+          end
+        end
+        pfMap.tooltipIndex[title] = nil
+      end
+
+      if pfMap.unifiedcache then
+        for key in pairs(pfMap.unifiedcache) do
+          if TitleKeyMatches(key, title) then
+            pfMap.unifiedcache[key] = nil
+          end
         end
       end
     end
@@ -1239,7 +1252,9 @@ function pfMap:DeleteNodesWhere(addon, matches)
   for _, coords in pairs(pfMap.nodes[addon]) do
     for _, titles in pairs(coords) do
       for title, node in pairs(titles) do
-        if matches(title, node) then dead[title] = true end
+        if matches(title, node) then
+          dead[title] = true
+        end
       end
     end
   end
@@ -1376,20 +1391,20 @@ function pfMap:NodeEnter()
     1,
     0.8
   )
-  tooltip:AddDoubleLine(pfQuest_Loc["Level"] .. ":", (this.level or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
+  tooltip:AddDoubleLine("Level" .. ":", (this.level or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
   if this.spawnid then
     local unitData = pfDB and pfDB["units"] and pfDB["units"]["data"] and pfDB["units"]["data"][this.spawnid]
     if unitData and unitData.rnk then
       local rankText = nil
-      if unitData.rnk == 1 then rankText = pfQuest_Loc["Elite"] or "Elite"
-      elseif unitData.rnk == 2 then rankText = pfQuest_Loc["Rare Elite"] or "Rare Elite"
-      elseif unitData.rnk == 3 then rankText = pfQuest_Loc["Boss"] or "Boss"
-      elseif unitData.rnk == 4 then rankText = pfQuest_Loc["Rare"] or "Rare" end
+      if unitData.rnk == 1 then rankText = "Elite" or "Elite"
+      elseif unitData.rnk == 2 then rankText = "Rare Elite" or "Rare Elite"
+      elseif unitData.rnk == 3 then rankText = "Boss" or "Boss"
+      elseif unitData.rnk == 4 then rankText = "Rare" or "Rare" end
       if rankText then
-        tooltip:AddDoubleLine(pfQuest_Loc["Classification"] or "Classification" .. ":", rankText, 0.8, 0.8, 0.8, 1, 1, 0)
+        tooltip:AddDoubleLine("Classification" or "Classification" .. ":", rankText, 0.8, 0.8, 0.8, 1, 1, 0)
       end
       if pfQuestLoot and pfQuestLoot.HasDrops and pfQuestLoot.HasDrops(this.spawnid) then
-        tooltip:AddLine(pfQuest_Loc["Alt-Click To Show Item Drops"] or "Alt-Click To Show Item Drops", 0.6, 0.6, 0.6)
+        tooltip:AddLine("Alt-Click To Show Item Drops" or "Alt-Click To Show Item Drops", 0.6, 0.6, 0.6)
       end
     end
   end
@@ -1402,18 +1417,18 @@ function pfMap:NodeEnter()
   -- normal case and tells the player nothing.
   if this.faction == "A" or this.faction == "H" then
     tooltip:AddDoubleLine(
-      pfQuest_Loc["Faction"] .. ":",
-      this.faction == "A" and pfQuest_Loc["Alliance"] or pfQuest_Loc["Horde"],
+      "Faction" .. ":",
+      this.faction == "A" and "Alliance" or "Horde",
       0.8, 0.8, 0.8,
       1, 1, 1
     )
   end
-  tooltip:AddDoubleLine(pfQuest_Loc["Type"] .. ":", (this.spawntype or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
-  tooltip:AddDoubleLine(pfQuest_Loc["Respawn"] .. ":", (this.respawn or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
+  tooltip:AddDoubleLine("Type" .. ":", (this.spawntype or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
+  tooltip:AddDoubleLine("Respawn" .. ":", (this.respawn or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
 
   local extras = collectextras(this.node, this.spawn)
   if extras then
-    tooltip:AddLine(pfQuest_Loc["Also here"] .. ":", 0.3, 1, 0.8)
+    tooltip:AddLine("Also here" .. ":", 0.3, 1, 0.8)
     for i = 1, table.getn(extras) do
       local meta = extras[i]
       tooltip:AddDoubleLine(
@@ -1443,7 +1458,7 @@ function pfMap:NodeEnter()
 
   if itemStartMeta then
     tooltip:AddLine(" ")
-    tooltip:AddLine(pfQuest_Loc["Drops from:"] or "Drops from:", 0.8, 0.8, 0.8)
+    tooltip:AddLine("Drops from:" or "Drops from:", 0.8, 0.8, 0.8)
 
     local sorted_sources = {}
     for source_name, data in pairs(itemStartMeta.dropsources_levels) do
@@ -1469,16 +1484,16 @@ function pfMap:NodeEnter()
 
   -- add tooltip help if setting is enabled
   if pfQuest_config["tooltiphelp"] == "1" then
-    local text = pfQuest_Loc["Use <Shift>-Click To Remove Nodes"]
+    local text = "Use <Shift>-Click To Remove Nodes"
 
     if this.cluster then
-      text = pfQuest_Loc["Hold <Ctrl> To Hide Cluster"]
+      text = "Hold <Ctrl> To Hide Cluster"
     elseif tooltip == GameTooltip then
-      text = pfQuest_Loc["Hold <Ctrl> To Hide Minimap Nodes"]
+      text = "Hold <Ctrl> To Hide Minimap Nodes"
     elseif not this.texture then
-      text = pfQuest_Loc["Click Node To Change Color"]
+      text = "Click Node To Change Color"
     elseif this.questid and this.texture and this.layer < 5 then
-      text = pfQuest_Loc["Use <Shift>-Click To Mark Quest As Done"]
+      text = "Use <Shift>-Click To Mark Quest As Done"
     end
 
     -- update tooltip and sizes
@@ -1579,6 +1594,7 @@ function pfMap:UpdateNode(frame, node, color, obj, distance)
 
   for storeKey, tab in pairs(node) do
     pfMap.highlightdb[frame][storeKey] = true
+    pfMap.highlightdb[frame][DisplayTitle(storeKey, tab)] = true
 
     tab.layer = GetLayerByTexture(tab.texture)
 
@@ -1770,6 +1786,9 @@ function pfMap:UpdateNodes()
     if pfQuest.tracker and pfQuest.tracker.DoLayout then
       pfQuest.tracker.DoLayout()
     end
+    if pfQuest.tracker and pfQuest.tracker.RefreshZoneTracker then
+      pfQuest.tracker.RefreshZoneTracker()
+    end
     pfMap.lastUpdateZone = nil
     pfMap.lastUpdateMap = nil
     pfMap.mapJustOpened = nil
@@ -1894,6 +1913,9 @@ function pfMap:UpdateNodes()
   -- Perform tracker layout once after all ButtonAdd calls complete
   if pfQuest.tracker and pfQuest.tracker.DoLayout then
     pfQuest.tracker.DoLayout()
+  end
+  if pfQuest.tracker and pfQuest.tracker.RefreshZoneTracker then
+    pfQuest.tracker.RefreshZoneTracker()
   end
 
   -- record which zone was rendered so WORLD_MAP_UPDATE can skip no-op opens.
@@ -2188,12 +2210,16 @@ end)
 local hlstate, shiftstate, transition, hidecluster, fps, resetmap
 pfMap:SetScript("OnUpdate", function()
   -- handle highlights and animations (only process when WorldMap is visible)
-  if WorldMapFrame:IsShown() and (pfMap.queue_update or transition or pfMap.highlight ~= hlstate or shiftstate ~= hidecluster) then
+  if WorldMapFrame:IsShown() and (pfMap.queue_update or transition or (GetCurrentMapZone and GetCurrentMapZone() ~= 0 and pfMap.highlight ~= hlstate) or shiftstate ~= hidecluster) then
     hlstate, shiftstate, transition = pfMap.highlight, hidecluster, nil
     fps = math.max(0.2, GetFramerate() / 30)
+    -- Highlight zoom/fade is disabled on continent/world view (zone 0):
+    -- 1000+ aggregated pins share those maps and animating them on every
+    -- hover caused mouse lag.  Region view keeps the highlight as-is.
+    local noHL = GetCurrentMapZone and GetCurrentMapZone() == 0
 
     for frame, data in pairs(pfMap.highlightdb) do
-      local highlight = pfMap.highlightdb[frame][pfMap.highlight] and true or nil
+      local highlight = not noHL and pfMap.highlightdb[frame][pfMap.highlight] and true or nil
 
       if hidecluster and frame.cluster then
         -- hide clusters
@@ -2201,7 +2227,7 @@ pfMap:SetScript("OnUpdate", function()
       elseif highlight then
         -- zoom node
         transition = frame:Animate((frame.texture and frame.defsize + 4 or frame.defsize), 1, fps) or transition
-      elseif not highlight and pfMap.highlight then
+      elseif not highlight and pfMap.highlight and not noHL then
         -- fade node
         transition = frame:Animate(frame.defsize, tonumber(pfQuest_config["nodefade"]) or 0.3, fps) or transition
       elseif frame.texture or frame.cluster then
@@ -2232,11 +2258,6 @@ pfMap:SetScript("OnUpdate", function()
     if not questBusy then
       pfMap.queue_update = nil
       pfMap:UpdateNodes()
-      -- Mode 5: refresh tracker after quest nodes are rebuilt.
-      -- Runs even when UpdateNodes exits early (e.g. instances).
-      if pfQuest and pfQuest.tracker and pfQuest.tracker.RefreshZoneTracker then
-        pfQuest.tracker.RefreshZoneTracker()
-      end
     end
   end
 

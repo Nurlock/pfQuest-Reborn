@@ -33,7 +33,6 @@ env.pfQuest_config = {
   ["trackingmethod"] = 1,
 }
 env.pfQuest_history = {}
-env.pfQuest_Loc = setmetatable({}, { __index = function(_, k) return k end })
 env.pfUI = { api = { SanitizePattern = function(s) return s end, emulated = true } }
 env.pfQuest = {
   questlog = {},
@@ -721,5 +720,126 @@ assert(epoch.lastInboundBySender["StaleIn"] == nil, "stale inbound stamp must be
 assert(epoch.lastSyncRequestBySender["StaleSync"] == nil, "stale sync-request stamp must be pruned")
 assert(epoch.lastInboundBySender["FreshIn"] ~= nil, "fresh inbound stamp must survive the prune")
 print("  ✓ PASS: CleanupPartyData age-prunes stale per-sender throttle stamps")
+
+print("[TEST] 26. Roster change immediately purges departed teammate nodes and tooltips...")
+-- Add a party node with tooltips and titleIndex
+local testMeta = {
+  addon = "PARTY",
+  zone = 1,
+  x = 20.0,
+  y = 30.0,
+  title = "Defias Hunt (DepartedFriend)",
+  quest = "Defias Hunt",
+  questid = 100,
+  partyMember = "DepartedFriend",
+  spawn = "Defias Thug",
+}
+env.pfMap:AddNode(testMeta)
+assert(env.pfMap.tooltips["Defias Thug"] and env.pfMap.tooltips["Defias Thug"]["Defias Hunt (DepartedFriend)"],
+  "setup: tooltip entry for DepartedFriend must exist")
+assert(env.pfMap.titleIndex["PARTY"] and env.pfMap.titleIndex["PARTY"]["Defias Hunt (DepartedFriend)"],
+  "setup: titleIndex for DepartedFriend must exist")
+
+-- Also store in partyQuestData
+epoch.StorePartyObjective("DepartedFriend", "Defias Thug", 100, "Defias Hunt", "Defias Thug: 2/10", 2, 10)
+assert(epoch.partyQuestData["DepartedFriend"] ~= nil, "setup: partyQuestData must exist")
+
+-- DepartedFriend leaves the party; LocalPlayer and SurvivingFriend remain
+local savedUnitName = env.UnitName
+local savedNumParty = env.GetNumPartyMembers
+local savedUnitInParty = env.UnitInParty
+local updateRequested = false
+env.pfMap.RequestUpdate = function() updateRequested = true end
+
+env.GetNumPartyMembers = function() return 1 end
+env.UnitName = function(u)
+  if u == "player" then return "LocalPlayer" end
+  if u == "party1" then return "SurvivingFriend" end
+  return nil
+end
+env.UnitInParty = function(u)
+  return u == "SurvivingFriend" or u == "LocalPlayer"
+end
+
+-- Fire PARTY_MEMBERS_CHANGED event
+epoch.eventFrame:FireScript("OnEvent", "PARTY_MEMBERS_CHANGED")
+
+assert(epoch.partyQuestData["DepartedFriend"] == nil,
+  "DepartedFriend must be purged from partyQuestData on PARTY_MEMBERS_CHANGED")
+assert(env.pfMap.tooltips["Defias Thug"] == nil or env.pfMap.tooltips["Defias Thug"]["Defias Hunt (DepartedFriend)"] == nil,
+  "DepartedFriend must be purged from pfMap.tooltips immediately on PARTY_MEMBERS_CHANGED")
+assert(env.pfMap.titleIndex["PARTY"] == nil or env.pfMap.titleIndex["PARTY"]["Defias Hunt (DepartedFriend)"] == nil,
+  "DepartedFriend must be purged from pfMap.titleIndex immediately on PARTY_MEMBERS_CHANGED")
+assert(updateRequested == true, "RequestUpdate must be called when party members are removed")
+
+-- Now entire party disbands
+updateRequested = false
+epoch.StorePartyObjective("SurvivingFriend", "Defias Thug", 100, "Defias Hunt", "Defias Thug: 5/10", 5, 10)
+env.pfMap:AddNode({
+  addon = "PARTY",
+  zone = 1,
+  x = 21.0,
+  y = 31.0,
+  title = "Defias Hunt (SurvivingFriend)",
+  quest = "Defias Hunt",
+  questid = 100,
+  partyMember = "SurvivingFriend",
+  spawn = "Defias Thug",
+})
+assert(epoch.partyQuestData["SurvivingFriend"] ~= nil, "setup: SurvivingFriend data must exist")
+assert(env.pfMap.nodes["PARTY"] ~= nil, "setup: PARTY nodes must exist")
+
+env.GetNumPartyMembers = function() return 0 end
+env.UnitInParty = function() return false end
+epoch.eventFrame:FireScript("OnEvent", "PARTY_MEMBERS_CHANGED")
+
+assert(epoch.partyQuestData["SurvivingFriend"] == nil,
+  "partyQuestData must be completely purged when party disbands")
+assert(env.pfMap.nodes["PARTY"] == nil,
+  "pfMap.nodes[PARTY] must be wiped when party disbands")
+assert(updateRequested == true, "RequestUpdate must be called when party disbands")
+
+-- Restore mocks
+env.UnitName = savedUnitName
+env.GetNumPartyMembers = savedNumParty
+env.UnitInParty = savedUnitInParty
+print("  ✓ PASS: Roster change immediately purges departed teammate nodes and tooltips")
+
+print("[TEST] 27. Duplicate-title quests resolve exact active questId in RebuildQuestMappings...")
+env.pfDB.quests.loc[2001] = { T = "Shared Title" }
+env.pfDB.quests.data[2001] = { obj = { U = { 3001 } } }
+env.pfDB.quests.loc[2002] = { T = "Shared Title" }
+env.pfDB.quests.data[2002] = { obj = { U = { 3002 } } }
+env.pfDB.units.loc[3001] = "Wrong Faction Target"
+env.pfDB.units.loc[3002] = "Exact Active Target"
+env.pfDatabase.nameIndex = env.pfDatabase.nameIndex or { quests = {} }
+env.pfDatabase.nameIndex.quests["Shared Title"] = { 2001, 2002 }
+
+local savedQTitle = env.pfQuestCompat.GetQuestLogTitle
+local savedNumQ = env.GetNumQuestLogEntries
+local savedNumLB = env.GetNumQuestLeaderBoards
+local savedLB = env.GetQuestLogLeaderBoard
+local savedLink = env.GetQuestLink
+env.GetNumQuestLogEntries = function() return 1 end
+env.pfQuestCompat.GetQuestLogTitle = function(i) return "Shared Title", 10, nil, nil, nil, 0 end
+env.GetQuestLink = function(i) return "|cffffff00|Hquest:2002:10|h[Shared Title]|h|r" end
+env.GetNumQuestLeaderBoards = function(i) return 1 end
+env.GetQuestLogLeaderBoard = function(j, i) return "Exact Active Target slain: 1/5", "monster", false end
+
+epoch.InvalidateLogCache()
+epoch.RebuildQuestMappings()
+assert(epoch.myQuestMappings["Exact Active Target"] ~= nil
+  and epoch.myQuestMappings["Exact Active Target"][1].questId == 2002,
+  "Exact active questId 2002 must be mapped")
+assert(epoch.myQuestMappings["Wrong Faction Target"] == nil,
+  "Other quest sharing the title (2001) must NOT be mapped")
+
+env.pfQuestCompat.GetQuestLogTitle = savedQTitle
+env.GetNumQuestLogEntries = savedNumQ
+env.GetNumQuestLeaderBoards = savedNumLB
+env.GetQuestLogLeaderBoard = savedLB
+env.GetQuestLink = savedLink
+epoch.InvalidateLogCache()
+print("  ✓ PASS: Duplicate-title quest resolves to exact questId without collision")
 
 print("\ntest_party_sync_and_tooltips PASSED successfully!")

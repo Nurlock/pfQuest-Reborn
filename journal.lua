@@ -21,7 +21,7 @@ local function OnEnter()
     if pfQuest_history[hkey] and pfQuest_history[hkey][2] then
       local level = pfQuest_history[hkey][2]
       local color = pfQuestCompat.GetDifficultyColor(level)
-      GameTooltip:AddLine("|cffffffff" .. pfQuest_Loc["Completed Level"] .. ": |r" .. level, color.r, color.g, color.b)
+      GameTooltip:AddLine("|cffffffff" .. "Completed Level" .. ": |r" .. level, color.r, color.g, color.b)
     end
     GameTooltip:Show()
   end
@@ -215,7 +215,7 @@ pfJournal.title:SetFontObject(GameFontWhite)
 pfJournal.title:SetPoint("TOP", pfJournal, "TOP", 0, -8)
 pfJournal.title:SetJustifyH("LEFT")
 pfJournal.title:SetFont(pfUI.font_default, 14)
-pfJournal.title:SetText("|cff33ffccpf|rQuest " .. pfQuest_Loc["Journal"])
+pfJournal.title:SetText("|cff33ffccpf|rQuest " .. "Journal")
 
 pfJournal.close = CreateFrame("Button", "pfQuestJournalClose", pfJournal)
 pfJournal.close:SetPoint("TOPRIGHT", -5, -5)

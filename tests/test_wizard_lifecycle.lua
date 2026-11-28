@@ -27,9 +27,6 @@ local function setup_env(initialConfig)
   env.pfQuestCompat = {
     gfind = string.gmatch,
   }
-  env.pfQuest_Loc = setmetatable({}, {
-    __index = function(t, k) return k end
-  })
   env.UISpecialFrames = {}
   env.GetAddOnInfo = function(name) return name, name end
   env.GetAddOnMetadata = function(name, field) return "1.0" end

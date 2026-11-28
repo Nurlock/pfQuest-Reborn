@@ -1,5 +1,4 @@
 -- multi api compat
-local L = pfQuest_Loc
 
 -- Performance: cache frequently-used globals
 local pairs = pairs
@@ -11,7 +10,7 @@ pfQuest_config = pfQuest_config or {}
 local reset = {
   config = function()
     local dialog = StaticPopupDialogs["PFQUEST_RESET"]
-    dialog.text = L["Do you really want to reset the configuration?"]
+    dialog.text = "Do you really want to reset the configuration?"
     dialog.OnAccept = function()
       pfQuest_config = nil
       ReloadUI()
@@ -21,7 +20,7 @@ local reset = {
   end,
   history = function()
     local dialog = StaticPopupDialogs["PFQUEST_RESET"]
-    dialog.text = L["Do you really want to reset the quest history?"]
+    dialog.text = "Do you really want to reset the quest history?"
     dialog.OnAccept = function()
       pfQuest_history = nil
       ReloadUI()
@@ -31,7 +30,7 @@ local reset = {
   end,
   cache = function()
     local dialog = StaticPopupDialogs["PFQUEST_RESET"]
-    dialog.text = L["Do you really want to reset the caches?"]
+    dialog.text = "Do you really want to reset the caches?"
     dialog.OnAccept = function()
       pfQuest_questcache = nil
       ReloadUI()
@@ -41,9 +40,15 @@ local reset = {
   end,
   everything = function()
     local dialog = StaticPopupDialogs["PFQUEST_RESET"]
-    dialog.text = L["Do you really want to reset everything?"]
+    dialog.text = "Do you really want to reset everything?"
     dialog.OnAccept = function()
-      pfQuest_config, pfBrowser_fav, pfQuest_history, pfQuest_colors, pfQuest_server, pfQuest_questcache = nil
+      pfQuest_config = nil
+      pfBrowser_fav = nil
+      pfQuest_history = nil
+      pfQuest_colors = nil
+      pfQuest_server = nil
+      pfQuest_questcache = nil
+      pfQuest_track = nil
       ReloadUI()
     end
 
@@ -57,35 +62,6 @@ local reset = {
 -- Entries support type="subheader" for in-tab grouping. Sub-headers render
 -- as a non-interactive accent caption and take no part in parent/child
 -- dependency logic.
--- Language toggle: a cycle button. Only locales with real translations are
--- offered (empty locales would only fall back to English anyway).
--- Switching reloads the UI; quest/unit names still come from the client locale.
-local langNames = { auto = "Auto", en = "English", ptBR = "Português", frFR = "Français",
-  deDE = "Deutsch", zhCN = "简体中文", zhTW = "繁體中文", esES = "Español", ruRU = "Русский" }
-local langTables = { ptBR = pfQuest_I18N_ptBR, frFR = pfQuest_I18N_frFR, deDE = pfQuest_I18N_deDE,
-  zhCN = pfQuest_I18N_zhCN, zhTW = pfQuest_I18N_zhTW, esES = pfQuest_I18N_esES, ruRU = pfQuest_I18N_ruRU }
-local langOrder = { "auto", "en" }
-for _, code in ipairs({ "ptBR", "frFR", "deDE", "zhCN", "zhTW", "esES", "ruRU" }) do
-  local t = langTables[code]
-  if t then
-    for _, v in pairs(t) do
-      if v then table.insert(langOrder, code) break end
-    end
-  end
-end
-local function langLabel()
-  return langNames[(pfQuest_config and pfQuest_config.language) or "auto"] or langNames.auto
-end
-local function langCycle()
-  local cur = (pfQuest_config and pfQuest_config.language) or "auto"
-  local nxt = langOrder[1]
-  for i, code in ipairs(langOrder) do
-    if code == cur then nxt = langOrder[(i % table.getn(langOrder)) + 1] break end
-  end
-  if pfQuest_config then pfQuest_config.language = nxt end
-  if pfQuest_i18n and pfQuest_i18n.ApplyLanguage then pfQuest_i18n.ApplyLanguage() end
-  if type(ReloadUI) == "function" then ReloadUI() end
-end
 pfQuest_defconfig = {
   { -- 1: All Quests; 2: Tracked; 3: Manual; 4: Hide
     config = "trackingmethod",
@@ -100,136 +76,135 @@ pfQuest_defconfig = {
     type = nil,
   },
 
-  { text = L["Quests"], default = nil, type = "header" },
-  { text = L["Which Quests To Show"], default = nil, type = "subheader" },
-  { text = L["Display Available Quest Givers"], default = "1", type = "checkbox", config = "allquestgivers" },
-  { text = L["Display Current Quest Givers"], default = "1", type = "checkbox", config = "currentquestgivers" },
-  { text = L["Display Low Level Quest Givers"], default = "0", type = "checkbox", config = "showlowlevel" },
-  { text = L["Display Level+3 Quest Givers"], default = "0", type = "checkbox", config = "showhighlevel" },
-  { text = L["Display Event & Daily Quests"], default = "0", type = "checkbox", config = "showfestival" },
-  { text = L["Filters"], default = nil, type = "subheader" },
-  { text = L["Hide PvP & Battleground Quests"], default = "0", type = "checkbox", config = "epochHidePvPQuests" },
-  { text = L["Hide Commission Quests"], default = "0", type = "checkbox", config = "epochHideCommissionQuests" },
-  { text = L["Hide Coin Quests"], default = "0", type = "checkbox", config = "epochHideCoinQuests" },
-  { text = L["Hide Cloth Donation Quests"], default = "0", type = "checkbox", config = "epochHideDonationQuests" },
-  { text = L["Hide Chicken Quests"], default = "0", type = "checkbox", config = "epochHideChickenQuests" },
-  { text = L["Hide Corrupted Felwood Plant Quests"], default = "0", type = "checkbox", config = "epochHideFelwoodFlowers" },
+  { text = "Quests", default = nil, type = "header" },
+  { text = "Which Quests To Show", default = nil, type = "subheader" },
+  { text = "Display Available Quest Givers", default = "1", type = "checkbox", config = "allquestgivers" },
+  { text = "Display Current Quest Givers", default = "1", type = "checkbox", config = "currentquestgivers" },
+  { text = "Display Low Level Quest Givers", default = "0", type = "checkbox", config = "showlowlevel" },
+  { text = "Display Level+3 Quest Givers", default = "0", type = "checkbox", config = "showhighlevel" },
+  { text = "Display Event & Daily Quests", default = "0", type = "checkbox", config = "showfestival" },
+  { text = "Filters", default = nil, type = "subheader" },
+  { text = "Hide PvP & Battleground Quests", default = "0", type = "checkbox", config = "epochHidePvPQuests" },
+  { text = "Hide Commission Quests", default = "0", type = "checkbox", config = "epochHideCommissionQuests" },
+  { text = "Hide Coin Quests", default = "0", type = "checkbox", config = "epochHideCoinQuests" },
+  { text = "Hide Cloth Donation Quests", default = "0", type = "checkbox", config = "epochHideDonationQuests" },
+  { text = "Hide Chicken Quests", default = "0", type = "checkbox", config = "epochHideChickenQuests" },
+  { text = "Hide Corrupted Felwood Plant Quests", default = "0", type = "checkbox", config = "epochHideFelwoodFlowers" },
 
-  { text = L["Tracker"], default = nil, type = "header" },
+  { text = "Tracker", default = nil, type = "header" },
   -- Default the pfQuest tracker OFF when GW2 UI is present -- GW2 UI has its
   -- own quest tracker and the maintainer wants that one used instead. Only a
   -- NEW/never-set value picks this up (existing saved configs keep their
   -- choice), and standalone installs still default it ON.
-  { text = L["Enable Quest Tracker"], default = (pfQuestTheme and pfQuestTheme.gw2) and "0" or "1", type = "checkbox", config = "showtracker" },
-  { text = L["Display"], default = nil, type = "subheader" },
-  { text = L["Quest Tracker Visibility"], default = "0", type = "text", config = "trackeralpha" },
-  { text = L["Quest Tracker Font Size"], default = "12", type = "text", config = "trackerfontsize" },
-  { text = L["Quest Tracker Max Width"], default = "300", type = "text", config = "trackerwidth" },
-  { text = L["Quest Tracker Scale"], default = "1", type = "text", config = "trackerscale" },
-  { text = L["Quest Tracker Progress Bars"], default = "1", type = "checkbox", config = "trackerbars" },
-  { text = L["Quest Tracker Unfold Objectives"], default = "0", type = "checkbox", config = "trackerexpand" },
-  { text = L["Show Level On Quest Tracker"], default = "1", type = "checkbox", config = "trackerlevel" },
+  { text = "Enable Quest Tracker", default = (pfQuestTheme and pfQuestTheme.gw2) and "0" or "1", type = "checkbox", config = "showtracker" },
+  { text = "Display", default = nil, type = "subheader" },
+  { text = "Quest Tracker Visibility", default = "0", type = "text", config = "trackeralpha" },
+  { text = "Quest Tracker Font Size", default = "12", type = "text", config = "trackerfontsize" },
+  { text = "Quest Tracker Max Width", default = "300", type = "text", config = "trackerwidth" },
+  { text = "Quest Tracker Scale", default = "1", type = "text", config = "trackerscale" },
+  { text = "Quest Tracker Progress Bars", default = "1", type = "checkbox", config = "trackerbars" },
+  { text = "Quest Tracker Unfold Objectives", default = "0", type = "checkbox", config = "trackerexpand" },
+  { text = "Show Level On Quest Tracker", default = "1", type = "checkbox", config = "trackerlevel" },
+  { text = "Current Zone Only", default = "0", type = "checkbox", config = "trackerzonefilter", parent = "showtracker" },
 
-  { text = L["Map & Minimap"], default = nil, type = "header" },
-  { text = L["Objectives"], default = nil, type = "subheader" },
-  { text = L["Quest Objective Spawn Points (World Map)"], default = "1", type = "checkbox", config = "showspawn" },
+  { text = "Map & Minimap", default = nil, type = "header" },
+  { text = "Objectives", default = nil, type = "subheader" },
+  { text = "Quest Objective Spawn Points (World Map)", default = "1", type = "checkbox", config = "showspawn" },
   {
-    text = L["Quest Objective Spawn Points (Mini Map)"],
+    text = "Quest Objective Spawn Points (Mini Map)",
     default = "1",
     type = "checkbox",
     config = "showspawnmini",
   },
-  { text = L["Quest Objective Icons (World Map)"], default = "1", type = "checkbox", config = "showcluster" },
-  { text = L["Quest Objective Icons (Mini Map)"], default = "0", type = "checkbox", config = "showclustermini" },
-  { text = L["Use Icons For Tracking Nodes"], default = "1", type = "checkbox", config = "trackingicons" },
-  { text = L["Nodes"], default = nil, type = "subheader" },
-  { text = L["Enable Minimap Nodes"], default = "1", type = "checkbox", config = "minimapnodes" },
-  { text = L["Use Monochrome Cluster Icons"], default = "0", type = "checkbox", config = "clustermono" },
-  { text = L["Use Cut-Out Minimap Node Icons"], default = "1", type = "checkbox", config = "cutoutminimap" },
-  { text = L["Use Cut-Out World Map Node Icons"], default = "0", type = "checkbox", config = "cutoutworldmap" },
-  { text = L["Color Map Nodes By Spawn"], default = "0", type = "checkbox", config = "spawncolors" },
-  { text = L["World Map Node Transparency"], default = "1.0", type = "text", config = "worldmaptransp" },
-  { text = L["Minimap Node Transparency"], default = "1.0", type = "text", config = "minimaptransp" },
-  { text = L["World Map Node Size"], default = "14", type = "slider", config = "worldmapNodeSize", min = 8, max = 24, step = 1, format = "%dpx" },
-  { text = L["Minimap Node Size"], default = "14", type = "slider", config = "minimapNodeSize", min = 8, max = 24, step = 1, format = "%dpx" },
-  { text = L["Node Fade Transparency"], default = "0.3", type = "text", config = "nodefade" },
-  { text = L["Highlight Nodes On Mouseover"], default = "1", type = "checkbox", config = "mouseover" },
-  { text = L["Routes"], default = nil, type = "subheader" },
-  { text = L["Show Route Between Objects"], default = "1", type = "checkbox", config = "routes" },
-  { text = L["Include Unified Quest Locations"], default = "1", type = "checkbox", config = "routecluster", parent = "routes" },
-  { text = L["Include Quest Enders"], default = "1", type = "checkbox", config = "routeender", parent = "routes" },
-  { text = L["Include Quest Starters"], default = "0", type = "checkbox", config = "routestarter", parent = "routes" },
-  { text = L["Show Route On Minimap"], default = "0", type = "checkbox", config = "routeminimap", parent = "routes" },
-  { text = L["Navigation"], default = nil, type = "subheader" },
-  { text = L["Show Arrow Along Routes"], default = "1", type = "checkbox", config = "arrow" },
-  { text = L["Arrow Scale"], default = "1.0", type = "slider", config = "arrowscale", min = 0.5, max = 3.0, step = 0.1, parent = "arrow" },
-  { text = L["Continent & Dungeon"], default = nil, type = "subheader" },
-  { text = L["Display Pins on Continent Map"], default = "1", type = "checkbox", config = "epochContinentPins" },
-  { text = L["Continent Node Size"], default = "12", type = "slider", config = "continentNodeSize", min = 8, max = 24, step = 1, format = "%dpx", parent = "epochContinentPins" },
-  { text = L["Continent Utility Node Size"], default = "14", type = "slider", config = "continentUtilityNodeSize", min = 8, max = 24, step = 1, format = "%dpx", parent = "epochContinentPins" },
-  { text = L["Show Pins on Dungeon Maps"], default = "1", type = "checkbox", config = "epochDungeonPins" },
+  { text = "Quest Objective Icons (World Map)", default = "1", type = "checkbox", config = "showcluster" },
+  { text = "Quest Objective Icons (Mini Map)", default = "0", type = "checkbox", config = "showclustermini" },
+  { text = "Use Icons For Tracking Nodes", default = "1", type = "checkbox", config = "trackingicons" },
+  { text = "Nodes", default = nil, type = "subheader" },
+  { text = "Enable Minimap Nodes", default = "1", type = "checkbox", config = "minimapnodes" },
+  { text = "Use Monochrome Cluster Icons", default = "0", type = "checkbox", config = "clustermono" },
+  { text = "Use Cut-Out Minimap Node Icons", default = "1", type = "checkbox", config = "cutoutminimap" },
+  { text = "Use Cut-Out World Map Node Icons", default = "0", type = "checkbox", config = "cutoutworldmap" },
+  { text = "Color Map Nodes By Spawn", default = "0", type = "checkbox", config = "spawncolors" },
+  { text = "World Map Node Transparency", default = "1.0", type = "text", config = "worldmaptransp" },
+  { text = "Minimap Node Transparency", default = "1.0", type = "text", config = "minimaptransp" },
+  { text = "World Map Node Size", default = "14", type = "slider", config = "worldmapNodeSize", min = 8, max = 24, step = 1, format = "%dpx" },
+  { text = "Minimap Node Size", default = "14", type = "slider", config = "minimapNodeSize", min = 8, max = 24, step = 1, format = "%dpx" },
+  { text = "Node Fade Transparency", default = "0.3", type = "text", config = "nodefade" },
+  { text = "Highlight Nodes On Mouseover", default = "1", type = "checkbox", config = "mouseover" },
+  { text = "Routes", default = nil, type = "subheader" },
+  { text = "Show Route Between Objects", default = "1", type = "checkbox", config = "routes" },
+  { text = "Include Unified Quest Locations", default = "1", type = "checkbox", config = "routecluster", parent = "routes" },
+  { text = "Include Quest Enders", default = "1", type = "checkbox", config = "routeender", parent = "routes" },
+  { text = "Include Quest Starters", default = "0", type = "checkbox", config = "routestarter", parent = "routes" },
+  { text = "Show Route On Minimap", default = "0", type = "checkbox", config = "routeminimap", parent = "routes" },
+  { text = "Navigation", default = nil, type = "subheader" },
+  { text = "Show Arrow Along Routes", default = "1", type = "checkbox", config = "arrow" },
+  { text = "Arrow Scale", default = "1.0", type = "slider", config = "arrowscale", min = 0.5, max = 3.0, step = 0.1, parent = "arrow" },
+  { text = "Continent & Dungeon", default = nil, type = "subheader" },
+  { text = "Display Pins on Continent Map", default = "1", type = "checkbox", config = "epochContinentPins" },
+  { text = "Continent Node Size", default = "12", type = "slider", config = "continentNodeSize", min = 8, max = 24, step = 1, format = "%dpx", parent = "epochContinentPins" },
+  { text = "Continent Utility Node Size", default = "14", type = "slider", config = "continentUtilityNodeSize", min = 8, max = 24, step = 1, format = "%dpx", parent = "epochContinentPins" },
+  { text = "Show Pins on Dungeon Maps", default = "1", type = "checkbox", config = "epochDungeonPins" },
 
-  { text = L["Group Sync & Chat"], default = nil, type = "header" },
-  { text = L["Enable pfQuest-epoch Group Sync"], default = "1", type = "checkbox", config = "epochgroupsync" },
-  { text = L["Show Party Objectives On Map"], default = "1", type = "checkbox", config = "showpartyobjectives", parent = "epochgroupsync" },
-  { text = L["Show Party Progress In Tooltips"], default = "1", type = "checkbox", config = "showpartytooltips", parent = "epochgroupsync" },
-  { text = L["Announcements"], default = nil, type = "subheader" },
-  { text = L["Announce Quest Completion to Party"], default = "1", type = "checkbox", config = "questannounce" },
-  { text = L["Announce Objective Progress"], default = "0", type = "checkbox", config = "epochannounceRemaining" },
-  { text = L["Announce Objective Completion"], default = "1", type = "checkbox", config = "epochannounceFinished" },
-  { text = L["Include Item Links in Announcements"], default = "1", type = "checkbox", config = "epochannounceShowItem" },
+  { text = "Group Sync & Chat", default = nil, type = "header" },
+  { text = "Enable pfQuest-epoch Group Sync", default = "1", type = "checkbox", config = "epochgroupsync" },
+  { text = "Show Party Objectives On Map", default = "1", type = "checkbox", config = "showpartyobjectives", parent = "epochgroupsync" },
+  { text = "Show Party Progress In Tooltips", default = "1", type = "checkbox", config = "showpartytooltips", parent = "epochgroupsync" },
+  { text = "Announcements", default = nil, type = "subheader" },
+  { text = "Announce Quest Completion to Party", default = "1", type = "checkbox", config = "questannounce" },
+  { text = "Announce Objective Progress", default = "0", type = "checkbox", config = "epochannounceRemaining" },
+  { text = "Announce Objective Completion", default = "1", type = "checkbox", config = "epochannounceFinished" },
+  { text = "Include Item Links in Announcements", default = "1", type = "checkbox", config = "epochannounceShowItem" },
 
-  { text = L["Loot Panel"], default = nil, type = "header" },
-  { text = L["Minimum Item Drop Chance"], default = "1", type = "text", config = "mindropchance" },
-  { text = L["Include Pooled Loot"], default = "1", type = "checkbox", config = "epochLootPanelShowReference" },
-  { text = L["Include Unknown Drop Chance"], default = "0", type = "checkbox", config = "epochLootPanelShowUnknownChance" },
-  { text = L["Show Armor & Weapons"], default = "1", type = "checkbox", config = "epochLootPanelShowEquip" },
-  { text = L["Show Quest Items"], default = "1", type = "checkbox", config = "epochLootPanelShowQuestItems" },
-  { text = L["Show Quest Starters"], default = "1", type = "checkbox", config = "epochLootPanelShowQuestStarters" },
-  { text = L["Show Recipe Scrolls"], default = "1", type = "checkbox", config = "epochLootPanelShowRecipes" },
-  { text = L["Show Grey Quality Items"], default = "1", type = "checkbox", config = "epochLootPanelShowGrey" },
-  { text = L["Show White Quality Items"], default = "1", type = "checkbox", config = "epochLootPanelShowWhite" },
-  { text = L["Show Mob Loot In Tooltip"], default = "1", type = "checkbox", config = "showloots" },
-  { text = L["Max Loot Lines In Tooltip"], default = "5", type = "text", config = "showlootsMaxLines", parent = "showloots" },
+  { text = "Loot Panel", default = nil, type = "header" },
+  { text = "Minimum Item Drop Chance", default = "1", type = "text", config = "mindropchance" },
+  { text = "Include Pooled Loot", default = "1", type = "checkbox", config = "epochLootPanelShowReference" },
+  { text = "Include Unknown Drop Chance", default = "0", type = "checkbox", config = "epochLootPanelShowUnknownChance" },
+  { text = "Show Armor & Weapons", default = "1", type = "checkbox", config = "epochLootPanelShowEquip" },
+  { text = "Show Quest Items", default = "1", type = "checkbox", config = "epochLootPanelShowQuestItems" },
+  { text = "Show Quest Starters", default = "1", type = "checkbox", config = "epochLootPanelShowQuestStarters" },
+  { text = "Show Recipe Scrolls", default = "1", type = "checkbox", config = "epochLootPanelShowRecipes" },
+  { text = "Show Grey Quality Items", default = "1", type = "checkbox", config = "epochLootPanelShowGrey" },
+  { text = "Show White Quality Items", default = "1", type = "checkbox", config = "epochLootPanelShowWhite" },
+  { text = "Show Mob Loot In Tooltip", default = "0", type = "checkbox", config = "showloots" },
+  { text = "Max Loot Lines In Tooltip", default = "5", type = "text", config = "showlootsMaxLines", parent = "showloots" },
 
-  { text = L["Nameplates"], default = nil, type = "header" },
-  { text = L["Show Quest Icons on Nameplates"], default = "1", type = "checkbox", config = "epochnameplatesEnabled" },
-  { text = L["Nameplate Icon Scale"], default = "1.0", type = "slider", config = "nameplateScale", min = 0.5, max = 2.0, step = 0.1, parent = "epochnameplatesEnabled" },
-  { text = L["Nameplate Icon X Position"], default = "-25", type = "slider", config = "nameplateX", min = -100, max = 100, step = 1, parent = "epochnameplatesEnabled" },
-  { text = L["Nameplate Icon Y Position"], default = "-5", type = "slider", config = "nameplateY", min = -100, max = 100, step = 1, parent = "epochnameplatesEnabled" },
+  { text = "Nameplates", default = nil, type = "header" },
+  { text = "Show Quest Icons on Nameplates", default = "1", type = "checkbox", config = "epochnameplatesEnabled" },
+  { text = "Nameplate Icon Scale", default = "1.0", type = "slider", config = "nameplateScale", min = 0.5, max = 2.0, step = 0.1, parent = "epochnameplatesEnabled" },
+  { text = "Nameplate Icon X Position", default = "-25", type = "slider", config = "nameplateX", min = -100, max = 100, step = 1, parent = "epochnameplatesEnabled" },
+  { text = "Nameplate Icon Y Position", default = "-5", type = "slider", config = "nameplateY", min = -100, max = 100, step = 1, parent = "epochnameplatesEnabled" },
 
-  { text = L["Automation"], default = nil, type = "header" },
-  { text = L["Automatically Accept & Turn-In Quests"], default = "0", type = "checkbox", config = "epochAutoQuests" },
-  { text = L["Skip Accepting Low Level Quests"], default = "1", type = "checkbox", config = "epochAutoQuestsSkipLowLevel", parent = "epochAutoQuests" },
-  { text = L["Skip Accepting Commission Quests"], default = "1", type = "checkbox", config = "epochSkipCommissionQuests", parent = "epochAutoQuests" },
-  { text = L["Automate Runecloth Turn-Ins"], default = "0", type = "checkbox", config = "epochAutomateRuneclothDonations", parent = "epochAutoQuests" },
+  { text = "Automation", default = nil, type = "header" },
+  { text = "Automatically Accept & Turn-In Quests", default = "0", type = "checkbox", config = "epochAutoQuests" },
+  { text = "Skip Accepting Low Level Quests", default = "1", type = "checkbox", config = "epochAutoQuestsSkipLowLevel", parent = "epochAutoQuests" },
+  { text = "Skip Accepting Commission Quests", default = "1", type = "checkbox", config = "epochSkipCommissionQuests", parent = "epochAutoQuests" },
+  { text = "Automate Runecloth Turn-Ins", default = "0", type = "checkbox", config = "epochAutomateRuneclothDonations", parent = "epochAutoQuests" },
 
-  { text = L["General"], default = nil, type = "header" },
-  { text = L["Interface"], default = nil, type = "subheader" },
-  { text = L["Language"], default = "auto", type = "button", config = "language",
-    width = 100, label = langLabel(), func = langCycle },
-  { text = L["Enable World Map Menu"], default = "1", type = "checkbox", config = "worldmapmenu" },
-  { text = L["Enable Minimap Button"], default = "1", type = "checkbox", config = "minimapbutton" },
-  { text = L["Enable Quest Log Buttons"], default = "1", type = "checkbox", config = "questlogbuttons" },
-  { text = L["Enable Quest Link Support"], default = "1", type = "checkbox", config = "questlinks" },
-  { text = L["Show Database IDs"], default = "0", type = "checkbox", config = "showids" },
-  { text = L["Draw Favorites On Login"], default = "0", type = "checkbox", config = "favonlogin" },
-  { text = L["Tooltips"], default = nil, type = "subheader" },
-  { text = L["Show Tooltips"], default = "1", type = "checkbox", config = "showtooltips" },
-  { text = L["Show Help On Tooltips"], default = "1", type = "checkbox", config = "tooltiphelp" },
-  { text = L["Show Level On Quest Log"], default = "0", type = "checkbox", config = "questloglevel" },
+  { text = "General", default = nil, type = "header" },
+  { text = "Interface", default = nil, type = "subheader" },
+  { text = "Enable World Map Menu", default = "1", type = "checkbox", config = "worldmapmenu" },
+  { text = "Enable Minimap Button", default = "1", type = "checkbox", config = "minimapbutton" },
+  { text = "Enable Quest Log Buttons", default = "1", type = "checkbox", config = "questlogbuttons" },
+  { text = "Enable Quest Link Support", default = "1", type = "checkbox", config = "questlinks" },
+  { text = "Show Database IDs", default = "0", type = "checkbox", config = "showids" },
+  { text = "Draw Favorites On Login", default = "0", type = "checkbox", config = "favonlogin" },
+  { text = "Tooltips", default = nil, type = "subheader" },
+  { text = "Show Tooltips", default = "1", type = "checkbox", config = "showtooltips" },
+  { text = "Show Help On Tooltips", default = "1", type = "checkbox", config = "tooltiphelp" },
+  { text = "Show Level On Quest Log", default = "0", type = "checkbox", config = "questloglevel" },
 
-  { text = L["User Data"], default = nil, type = "header" },
-  { text = L["Reset Configuration"], default = "1", type = "button", func = reset.config },
-  { text = L["Reset Quest History"], default = "1", type = "button", func = reset.history },
-  { text = L["Reset Cache"], default = "1", type = "button", func = reset.cache },
-  { text = L["Reset Everything"], default = "1", type = "button", func = reset.everything },
+  { text = "User Data", default = nil, type = "header" },
+  { text = "Reset Configuration", default = "1", type = "button", func = reset.config },
+  { text = "Reset Quest History", default = "1", type = "button", func = reset.history },
+  { text = "Reset Cache", default = "1", type = "button", func = reset.cache },
+  { text = "Reset Everything", default = "1", type = "button", func = reset.everything },
 
-  { text = L["Debug"], default = nil, type = "header" },
-  { text = L["Generate Debug Log"], default = "1", type = "button", func = function() pfQuest:GenerateDebugLog() end },
-  { text = L["Report an Issue"], default = "1", type = "button", func = function()
+  { text = "Debug", default = nil, type = "header" },
+  { text = "Generate Debug Log", default = "1", type = "button", func = function() pfQuest:GenerateDebugLog() end },
+  { text = "Report an Issue", default = "1", type = "button", func = function()
     local url = "https://github.com/Nurlock/pfQuest-Reborn/issues"
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest: " .. L["Report issues:"] .. " |cffffffff" .. url .. "|r")
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest: " .. "Report issues:" .. " |cffffffff" .. url .. "|r")
     if pfQuest and pfQuest.ShowURL then
       pfQuest:ShowURL(url)
     end
@@ -319,7 +294,7 @@ pfQuestConfig.title:SetFontObject(GameFontWhite)
 pfQuestConfig.title:SetPoint("TOP", pfQuestConfig, "TOP", 0, -8)
 pfQuestConfig.title:SetJustifyH("LEFT")
 pfQuestConfig.title:SetFont(pfUI.font_default, 14)
-pfQuestConfig.title:SetText("|cff33ffccpf|rQuest " .. L["Config"])
+pfQuestConfig.title:SetText("|cff33ffccpf|rQuest " .. "Config")
 
 pfQuestConfig.close = CreateFrame("Button", "pfQuestConfigClose", pfQuestConfig)
 pfQuestConfig.close:SetPoint("TOPRIGHT", -5, -5)
@@ -348,7 +323,7 @@ end)
 pfQuestConfig.welcome.text = pfQuestConfig.welcome:CreateFontString("Caption", "LOW", "GameFontWhite")
 pfQuestConfig.welcome.text:SetAllPoints(pfQuestConfig.welcome)
 pfQuestConfig.welcome.text:SetFont(pfUI.font_default, pfUI_config.global.font_size, "OUTLINE")
-pfQuestConfig.welcome.text:SetText(L["Welcome Screen"])
+pfQuestConfig.welcome.text:SetText("Welcome Screen")
 pfUI.api.SkinButton(pfQuestConfig.welcome)
 
 pfQuestConfig.save = CreateFrame("Button", "pfQuestConfigReload", pfQuestConfig)
@@ -359,7 +334,7 @@ pfQuestConfig.save:SetScript("OnClick", ReloadUI)
 pfQuestConfig.save.text = pfQuestConfig.save:CreateFontString("Caption", "LOW", "GameFontWhite")
 pfQuestConfig.save.text:SetAllPoints(pfQuestConfig.save)
 pfQuestConfig.save.text:SetFont(pfUI.font_default, pfUI_config.global.font_size, "OUTLINE")
-pfQuestConfig.save.text:SetText(L["Save & Close"])
+pfQuestConfig.save.text:SetText("Save & Close")
 pfUI.api.SkinButton(pfQuestConfig.save)
 
 -- sidebar frame (left navigation for tabs)
@@ -486,13 +461,13 @@ function pfQuestConfig:MigrateHistory()
   end
 
   local match = false
+  local migrated = {}
 
   for entry, data in pairs(pfQuest_history) do
     if type(entry) == "string" then
-      for id in pairs(pfDatabase:GetIDByName(entry, "quests")) do
-        pfQuest_history[id] = { 0, 0 }
-        pfQuest_history[entry] = nil
-        match = true
+      local ids = pfDatabase:GetIDByName(entry, "quests")
+      if ids and next(ids) ~= nil then
+        migrated[entry] = ids
       end
     elseif data == true then
       pfQuest_history[entry] = { 0, 0 }
@@ -501,8 +476,16 @@ function pfQuestConfig:MigrateHistory()
     end
   end
 
+  for entry, ids in pairs(migrated) do
+    for id in pairs(ids) do
+      pfQuest_history[id] = { 0, 0 }
+    end
+    pfQuest_history[entry] = nil
+    match = true
+  end
+
   if match then
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest|r: " .. L["Quest history migration completed."])
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest|r: " .. "Quest history migration completed.")
   end
 end
 
@@ -808,7 +791,7 @@ function pfQuestConfig:CreateConfigEntries(config)
         frame.input.text = frame.input:CreateFontString("Caption", "LOW", "GameFontWhite")
         frame.input.text:SetAllPoints(frame.input)
         frame.input.text:SetFont(pfUI.font_default, pfUI_config.global.font_size, "OUTLINE")
-        frame.input.text:SetText(data.label or "OK")
+        frame.input.text:SetText((data.labelFunc and data.labelFunc()) or data.label or "OK")
         pfUI.api.SkinButton(frame.input)
       end
 
@@ -932,6 +915,8 @@ function pfQuestConfig:UpdateConfigEntries()
             local fmt = data.format or "%.1fx"
             frame.value:SetText(string.format(fmt, newval))
           end
+        elseif data.type == "button" and data.labelFunc and frame.input.text then
+          frame.input.text:SetText(data.labelFunc() or data.label or "OK")
         end
       end
     end
@@ -961,9 +946,6 @@ pfQuestConfig:SetScript("OnEvent", function()
     pfQuestConfig:MigrateHistory()
     pfQuestConfig:CreateConfigEntries(pfQuest_defconfig)
 
-    if pfQuest_i18n and pfQuest_i18n.ApplyLanguage then
-      pfQuest_i18n.ApplyLanguage()
-    end
 
     -- If existing settings were present, mark welcome as done to prevent wizard popups on /reload
     if not isFresh and not pfQuest_config["welcome"] then
@@ -1120,32 +1102,32 @@ do -- welcome/init popup dialog
   pfQuestInit.title:SetPoint("TOP", pfQuestInit, "TOP", 0, -8)
   pfQuestInit.title:SetJustifyH("CENTER")
   pfQuestInit.title:SetFont(pfUI.font_default, 12, "OUTLINE")
-  pfQuestInit.title:SetText(L["Welcome to pfQuest!"])
+  pfQuestInit.title:SetText("Welcome to pfQuest!")
   pfQuestInit.subtitle = pfQuestInit:CreateFontString("pfQuestInitSubtitle", "OVERLAY", "GameFontWhite")
   pfQuestInit.subtitle:SetPoint("TOP", pfQuestInit.title, "BOTTOM", 0, -12)
   pfQuestInit.subtitle:SetJustifyH("CENTER")
   pfQuestInit.subtitle:SetFont(pfUI.font_default, pfUI_config.global.font_size, "OUTLINE")
-  pfQuestInit.subtitle:SetText(L["How should quest objectives appear on your map?"])
+  pfQuestInit.subtitle:SetText("How should quest objectives appear on your map?")
 
   -- questing mode
   local buttons = {
     {
-      caption = L["Icons Only"],
+      caption = "Icons Only",
       texture = "\\img\\init\\simple",
       position = { "TOPLEFT", 15, -80 },
-      tooltip = L["Compact icons summarizing each objective. Cleanest look for the map."],
+      tooltip = "Compact icons summarizing each objective. Cleanest look for the map.",
     },
     {
-      caption = L["Icons + Spawns"],
+      caption = "Icons + Spawns",
       texture = "\\img\\init\\combined",
       position = { "TOP", 0, -80 },
-      tooltip = L["Summary icons plus every spawn point. Best of both, busier map."],
+      tooltip = "Summary icons plus every spawn point. Best of both, busier map.",
     },
     {
-      caption = L["Spawns Only"],
+      caption = "Spawns Only",
       texture = "\\img\\init\\spawns",
       position = { "TOPRIGHT", -15, -80 },
-      tooltip = L["Every individual spawn point, no summary icons. Maximum detail."],
+      tooltip = "Every individual spawn point, no summary icons. Maximum detail.",
     },
   }
 
@@ -1267,29 +1249,29 @@ do -- welcome/init popup dialog
 
   -- show arrows
   pfQuestInit.checkbox = AddOptionBox("pfQuestInitArrowBox", 88,
-    L["Navigation arrow"],
-    L["Navigation Arrow"],
-    L["An arrow pointing to the nearest quest objective."],
+    "Navigation arrow",
+    "Navigation Arrow",
+    "An arrow pointing to the nearest quest objective.",
     function() config_stage.arrow = this:GetChecked() end)
 
   pfQuestInit.trackerbox = AddOptionBox("pfQuestInitTrackerBox", 62,
-    L["Quest tracker"],
-    L["Quest Tracker"],
-    L["A movable list of your active quests and their progress."],
+    "Quest tracker",
+    "Quest Tracker",
+    "A movable list of your active quests and their progress.",
     function() config_stage.tracker = this:GetChecked() end)
 
   -- group sync checkbox
   pfQuestInit.groupbox = AddOptionBox("pfQuestInitGroupBox", 36,
-    L["Party quest sharing"],
-    L["Party Quest Sharing"],
-    L["Show party members' quest progress on your map and tooltips."],
+    "Party quest sharing",
+    "Party Quest Sharing",
+    "Show party members' quest progress on your map and tooltips.",
     function() config_stage.groupsync = this:GetChecked() end)
 
   -- query completed quests checkbox
   pfQuestInit.querybox = AddOptionBox("pfQuestInitQueryBox", 10,
-    L["Hide my completed quests"],
-    L["Hide Completed Quests"],
-    L["Ask the server which quests you already finished (/db query) so they stay hidden. Recommended."],
+    "Hide my completed quests",
+    "Hide Completed Quests",
+    "Ask the server which quests you already finished (/db query) so they stay hidden. Recommended.",
     function() config_stage.query = this:GetChecked() end)
 
   -- save button
@@ -1300,7 +1282,7 @@ do -- welcome/init popup dialog
   pfQuestInit.save.text = pfQuestInit.save:CreateFontString("Caption", "LOW", "GameFontWhite")
   pfQuestInit.save.text:SetAllPoints(pfQuestInit.save)
   pfQuestInit.save.text:SetFont(pfUI.font_default, pfUI_config.global.font_size, "OUTLINE")
-  pfQuestInit.save.text:SetText(L["Save & Close"])
+  pfQuestInit.save.text:SetText("Save & Close")
 
   pfUI.api.SkinButton(pfQuestInit.save)
 

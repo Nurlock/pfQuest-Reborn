@@ -23,7 +23,6 @@ env.pfQuest_config = {
   ["trackingmethod"] = 1,
 }
 env.pfQuest_history = {}
-env.pfQuest_Loc = setmetatable({}, { __index = function(_, k) return k end })
 env.pfUI = { api = { SanitizePattern = function(s) return s end, emulated = true } }
 env.pfQuest = { questlog = {}, collapsedQuestIDs = {}, announcedQuests = {} }
 
