@@ -918,6 +918,15 @@ function tracker.ButtonAdd(title, node)
     end
   end
 
+  -- Zone filter: hide quests with no objectives in the player's current
+  -- zone.  Mode 5 already does this via RefreshZoneTracker.
+  if pfQuest_config["trackerzonefilter"] == "1"
+     and pfQuest_config["trackingmethod"] ~= 5
+     and pfMap.playerZone
+     and not pfMap:ZoneHasQuest(pfMap.playerZone, questid) then
+    return
+  end
+
   local id
 
   -- O(1) duplicate check via reverse map (replaces linear scan of tracker.buttons).

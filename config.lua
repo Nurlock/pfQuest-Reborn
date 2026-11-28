@@ -105,6 +105,7 @@ pfQuest_defconfig = {
   { text = "Quest Tracker Progress Bars", default = "1", type = "checkbox", config = "trackerbars" },
   { text = "Quest Tracker Unfold Objectives", default = "0", type = "checkbox", config = "trackerexpand" },
   { text = "Show Level On Quest Tracker", default = "1", type = "checkbox", config = "trackerlevel" },
+  { text = "Current Zone Only", default = "0", type = "checkbox", config = "trackerzonefilter", parent = "showtracker" },
 
   { text = "Map & Minimap", default = nil, type = "header" },
   { text = "Objectives", default = nil, type = "subheader" },
