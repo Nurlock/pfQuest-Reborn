@@ -40,6 +40,7 @@ env.GameFontNormal = {}
 env.GameFontWhite = {}
 env.YES = "Yes"
 env.NO = "No"
+env.floor = math.floor
 
 -- Load config.lua inside our simulated environment
 local configChunk, err = loadfile("config.lua")
@@ -224,5 +225,43 @@ assert(reloadedStore.collapsedQuestIDs[12345] == "Durotar",
   "collapse state must survive re-link after reload")
 pfQuest_config.collapsedQuestIDs[12345] = nil
 print("  ✓ PASS: collapse state is linked to pfQuest_config and survives reload")
+
+print("[TEST] Verifying Language button label refreshes via UpdateConfigEntries...")
+local langFrame = GetFrame("language")
+assert(langFrame and langFrame.input and langFrame.input.text, "language button frame must exist")
+pfQuest_config.language = "frFR"
+pfQuestConfig:UpdateConfigEntries()
+assert(langFrame.input.text:GetText() == "Français",
+  "language button must reflect saved language after reload/update, got " .. tostring(langFrame.input.text:GetText()))
+pfQuest_config.language = "auto"
+pfQuestConfig:UpdateConfigEntries()
+assert(langFrame.input.text:GetText() == "Auto", "language button must update back to Auto")
+print("  ✓ PASS: Language button label dynamically tracks pfQuest_config.language")
+
+print("[TEST] Verifying MigrateHistory safely migrates multiple legacy string keys...")
+env.pfDatabase = {
+  GetIDByName = function(_, title)
+    local db = {
+      ["Legacy One"] = { [9101] = "Legacy One" },
+      ["Legacy Two"] = { [9102] = "Legacy Two" },
+      ["Legacy Three"] = { [9103] = "Legacy Three" },
+    }
+    return db[title] or {}
+  end,
+}
+env.DEFAULT_CHAT_FRAME = { AddMessage = function() end }
+env.pfQuest_history = {
+  ["Legacy One"] = true,
+  ["Legacy Two"] = true,
+  ["Legacy Three"] = true,
+  [9104] = true,
+}
+pfQuestConfig:MigrateHistory()
+assert(env.pfQuest_history["Legacy One"] == nil and env.pfQuest_history[9101], "Legacy One must migrate to 9101")
+assert(env.pfQuest_history["Legacy Two"] == nil and env.pfQuest_history[9102], "Legacy Two must migrate to 9102")
+assert(env.pfQuest_history["Legacy Three"] == nil and env.pfQuest_history[9103], "Legacy Three must migrate to 9103")
+assert(type(env.pfQuest_history[9104]) == "table" and env.pfQuest_history[9104][1] == 0,
+  "boolean history entry must upgrade to table")
+print("  ✓ PASS: MigrateHistory safely converts all string and boolean entries")
 
 print("test_config_dependencies PASSED successfully!")

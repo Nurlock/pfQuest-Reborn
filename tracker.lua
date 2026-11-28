@@ -778,6 +778,7 @@ end
 
 function tracker.RefreshZoneTracker()
   if pfQuest_config["trackingmethod"] ~= 5 then return end
+  if tracker.mode ~= "QUEST_TRACKING" then return end
 
   -- Early skip: collapse flips that don't touch the current zone (and aren't
   -- watched) leave the tracked set unchanged, so skip the Reset+re-add when the
@@ -1006,6 +1007,8 @@ function tracker.ButtonAdd(title, node)
 end
 
 function tracker.Reset()
+  tracker._zoneBuilt = nil
+  for k in pairs(mode5shown) do mode5shown[k] = nil end
   tracker:SetHeight(panelheight)
   for id, button in pairs(tracker.buttons) do
     button.distance = nil
@@ -1054,7 +1057,20 @@ function tracker.Reset()
           local watched = IsQuestWatched(qlogid)
           if watched then
             local img = complete and pfQuestConfig.path .. "\\img\\complete_c" or pfQuestConfig.path .. "\\img\\complete"
-            pfQuest.tracker.ButtonAdd(title, { dummy = true, addon = "PFQUEST", texture = img })
+            local qid = nil
+            if pfQuest.questlog then
+              if pfQuest.questlog[title] then
+                qid = title
+              else
+                for id, data in pairs(pfQuest.questlog) do
+                  if data.title == title then
+                    qid = id
+                    if data.qlogid == qlogid then break end
+                  end
+                end
+              end
+            end
+            pfQuest.tracker.ButtonAdd(title, { dummy = true, addon = "PFQUEST", texture = img, questid = qid })
           end
         end
 

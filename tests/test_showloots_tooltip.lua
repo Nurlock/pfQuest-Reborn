@@ -73,3 +73,39 @@ hoverName = "Bandit Bruiser"
 tip:FireScript("OnTooltipSetUnit")
 assert(lookups == 2, "new name must refresh the memo, got " .. lookups .. " calls")
 print("  PASS: one-slot loot memo")
+
+-- Packed __U lazy-load guard: querying unit 7001 must not unpack lootMeta
+-- on non-matching items, and closing WorldMapFrame must not wipe unitDropsCache.
+local unpackCalls = 0
+local lazyMeta = {
+  __index = function(t, k)
+    if k ~= "U" then return nil end
+    unpackCalls = unpackCalls + 1
+    local raw = rawget(t, "__U")
+    local m = {}
+    if type(raw) == "string" then
+      for pair in string.gmatch(raw, "[^,]+") do
+        local uid, ch = string.match(pair, "^(%d+):(.+)$")
+        if uid then m[tonumber(uid)] = tonumber(ch) end
+      end
+    end
+    rawset(t, "U", m)
+    return m
+  end,
+}
+for i = 2001, 2050 do
+  env.pfDB.items.data[i] = setmetatable({ __U = "8888:10,9999:5" }, lazyMeta)
+end
+env.pfDB.items.data[2051] = setmetatable({ __U = "17001:50,7002:45" }, lazyMeta)
+local lines2 = env.pfQuestLoot.GetTooltipLines(7002, 5)
+assert(#lines2 == 1 and lines2[1].item == 2051 and lines2[1].chance == 45,
+  "must match packed item 2051 for unit 7002")
+assert(unpackCalls == 1, "only the 1 matching packed item should unpack, unpacked " .. unpackCalls)
+
+-- WorldMapFrame OnHide keeps unitDropsCache intact
+env.pfDB.items.data[2052] = { U = { [7002] = 99 } }
+env.WorldMapFrame:FireScript("OnHide")
+local cachedLines = env.pfQuestLoot.GetTooltipLines(7002, 5)
+assert(#cachedLines == 1 and cachedLines[1].item == 2051,
+  "WorldMapFrame OnHide must not wipe unitDropsCache")
+print("  PASS: packed __U avoids full-DB unpack and keeps cache across map close")

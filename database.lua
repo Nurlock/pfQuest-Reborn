@@ -1018,7 +1018,7 @@ function pfDatabase:GetRaceMaskByID(id, db)
   -- Uses module-level factionMap: A=77, H=178, AH/HA=255
   local raceMask = 0
 
-  if db == "quests" then
+  if db == "quests" and quests[id] then
     raceMask = quests[id]["race"] or raceMask
 
     if quests[id]["start"] then
@@ -1119,33 +1119,32 @@ function pfDatabase:SearchAreaTriggerID(id, meta, maps, prio)
 
   local maps = maps or {}
   local prio = prio or 1
+  meta = meta or {}
 
-  local passed_title = meta and meta["title"]
+  local passed_title = meta["title"]
+  meta["spawn"] = pfQuest_Loc["Exploration Mark"]
+  meta["spawnid"] = id
+  meta["item"] = nil
+  meta["title"] = passed_title or meta["quest"] or meta["item"] or meta["spawn"]
+  meta["level"] = pfQuest_Loc["N/A"]
+  meta["spawntype"] = pfQuest_Loc["Trigger"]
+  meta["respawn"] = pfQuest_Loc["N/A"]
+  meta["description"] = pfDatabase:BuildQuestDescription(meta)
+
   for _, data in pairs(areatrigger[id]["coords"]) do
     local x, y, zone = unpack(data)
 
     if zone and zone > 0 then
-      -- add all gathered data
-      meta = meta or {}
-      meta["spawn"] = pfQuest_Loc["Exploration Mark"]
-      meta["spawnid"] = id
-      meta["item"] = nil
-
-      meta["title"] = passed_title or meta["quest"] or meta["item"] or meta["spawn"]
       meta["zone"] = zone
       meta["x"] = x
       meta["y"] = y
-
-      meta["level"] = pfQuest_Loc["N/A"]
-      meta["spawntype"] = pfQuest_Loc["Trigger"]
-      meta["respawn"] = pfQuest_Loc["N/A"]
 
       maps[zone] = maps[zone] and maps[zone] + prio or prio
       pfMap:AddNode(meta)
     end
   end
 
-  if meta then meta["title"] = passed_title end
+  meta["title"] = passed_title
   return maps
 end
 
@@ -1402,6 +1401,7 @@ function pfDatabase:SearchZoneID(id, meta, maps, prio)
     meta["respawn"] = "N/A"
     meta["x"] = x
     meta["y"] = y
+    meta["description"] = pfDatabase:BuildQuestDescription(meta)
 
     pfMap:AddNode(meta)
     meta["title"] = passed_title
@@ -1602,11 +1602,11 @@ end
 -- Scans for all items with a specified name
 -- Adds map nodes for each vendor
 -- Returns its map table
-function pfDatabase:SearchVendor(item, meta)
+function pfDatabase:SearchVendor(item, meta, partial)
   local maps = {}
   local meta = meta or {}
 
-  for id in pairs(pfDatabase:GetIDByName(item, "items")) do
+  for id in pairs(pfDatabase:GetIDByName(item, "items", partial)) do
     meta["itemid"] = id
     meta["item"] = pfDB.items.loc[id]
 
@@ -1690,20 +1690,19 @@ function pfDatabase:SearchItemQuestStarters(id, itemIds, meta, maps)
         end
       end
 
-      local sources_text = ""
-      local source_count = 0
-      local display_count = 0
-      for _ in pairs(drop_sources) do source_count = source_count + 1 end
+      local source_names = {}
       for source_name in pairs(drop_sources) do
-        display_count = display_count + 1
-        if display_count > 1 then sources_text = sources_text .. ", " end
-        sources_text = sources_text .. source_name
-        if display_count >= 3 then
-          if source_count > 3 then
-            sources_text = sources_text .. " (+" .. (source_count - 3) .. " more)"
-          end
-          break
-        end
+        table.insert(source_names, source_name)
+      end
+      table.sort(source_names)
+      local source_count = table.getn(source_names)
+      local sources_text = ""
+      for idx = 1, math.min(source_count, 3) do
+        if idx > 1 then sources_text = sources_text .. ", " end
+        sources_text = sources_text .. source_names[idx]
+      end
+      if source_count > 3 then
+        sources_text = sources_text .. " (+" .. (source_count - 3) .. " more)"
       end
 
       local best_source = nil

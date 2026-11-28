@@ -272,6 +272,8 @@ env.SlashCmdList = env.SlashCmdList or {}
 env.DEFAULT_CHAT_FRAME = env.DEFAULT_CHAT_FRAME or { AddMessage = function() end }
 load_file("slashcmd.lua")
 local deletedNodes = {}
+local origDeleteNode = env.pfMap.DeleteNode
+local origTrackMeta = env.pfDatabase.TrackMeta
 env.pfMap.DeleteNode = function(self, id) table.insert(deletedNodes, id) end
 env.pfDatabase.TrackMeta = function(self, list, state)
   if not state then
@@ -282,6 +284,8 @@ env.pfDatabase.TrackMeta = function(self, list, state)
 end
 env.SlashCmdList["PFDB"]("mines clean")
 env.SlashCmdList["PFDB"]("herbs clean")
+env.pfMap.DeleteNode = origDeleteNode
+env.pfDatabase.TrackMeta = origTrackMeta
 local foundMines, foundHerbs = false, false
 for _, n in ipairs(deletedNodes) do
   if n == "TRACK_MINES" then foundMines = true end
@@ -309,3 +313,176 @@ env.pfDatabase:BuildSkillCache()
 local pass_skilled = env.pfDatabase:QuestFilter(99901, 14, 1024, 32)
 assert(pass_skilled == true, "Quest requiring skillmin 50 must show when player has rank 50")
 print("  PASS: skillmin and lvl <= 0 guards in QuestFilter work correctly")
+
+print("[TEST] /db vendor matches case-insensitively via partial='LOWER'...")
+env.pfQuest = env.pfQuest or {}
+env.pfQuest.tracker = { Reset = function() end, ButtonAdd = function() end }
+env.pfQuest.route = { Reset = function() end, IsTarget = function() return false end, AddPoint = function() end }
+env.pfQuest_colors = env.pfQuest_colors or {}
+env.IsInInstance = function() return false end
+env.ToggleWorldMap = function() end
+env.GetMapContinents = function() return "Kalimdor", "Eastern Kingdoms" end
+env.GetMapZones = function(c)
+  if c == 2 then return "Elwynn Forest", "Westfall" end
+  return "Durotar"
+end
+env.SetMapZoom = function() end
+env.GetCurrentMapContinent = function() return 2 end
+env.GetCurrentMapZone = function() return 1 end
+env.GetMapInfo = function() return "Elwynn" end
+env.GetFramerate = function() return 60 end
+env.pfDB["zones"]["loc"] = env.pfDB["zones"]["loc"] or {}
+env.pfDB["zones"]["loc"][12] = "Elwynn Forest"
+env.pfDB["zones"]["loc"][40] = "Westfall"
+-- Ensure mock pins get RegisterForClicks/SetTexture/GetTexture cleanly
+local origCreateFrame = env.CreateFrame
+env.CreateFrame = function(fType, name, parent, template)
+  local fr = origCreateFrame(fType, name, parent, template)
+  fr.RegisterForClicks = fr.RegisterForClicks or function() end
+  fr.GetTexture = fr.GetTexture or function() return fr._tex end
+  fr.SetTexture = fr.SetTexture or function(self, t) fr._tex = t end
+  local origCT = fr.CreateTexture
+  fr.CreateTexture = function(s, n, l, inh)
+    local tx = origCT(s, n, l, inh)
+    tx.GetTexture = tx.GetTexture or function(t) return t._tex end
+    tx.SetTexture = tx.SetTexture or function(t, v) t._tex = v end
+    return tx
+  end
+  return fr
+end
+env.pfDB["items"]["loc"][99950] = "Refreshing Spring Water"
+env.pfDB["items"]["data"][99950] = { V = { [99951] = 0 } }
+env.pfDB["units"]["loc"][99951] = "Innkeeper Farley"
+env.pfDB["units"]["data"][99951] = { lvl = 30, coords = { { 40.0, 50.0, 12, 300 } } }
+env.pfDatabase.Reload()
+env.pfMap.pins = {}
+env.pfMap.pinCount = 0
+env.pfMap:DeleteNode("PFDB")
+env.SlashCmdList["PFDB"]("vendor refreshing spring water")
+assert(env.pfMap.nodes["PFDB"] and env.pfMap.nodes["PFDB"][12]
+  and env.pfMap.nodes["PFDB"][12]["40|50"],
+  "/db vendor lowercase query must map matching vendor pin")
+print("  PASS: /db vendor resolves items case-insensitively")
+
+print("[TEST] Continent pins read global mainmap_inversescale and clear highlightdb...")
+env.pfQuest_config["epochContinentPins"] = "1"
+env.pfQuest_config["continentNodeSize"] = "10"
+env.pfQuest_config["minimapnodes"] = "0"
+env.pfMap.nodes["PFDB"] = env.pfMap.nodes["PFDB"] or {}
+env.pfMap.nodes["PFDB"][12] = env.pfMap.nodes["PFDB"][12] or {}
+env.pfMap.nodes["PFDB"][12]["50|50"] = {
+  ["Test Vendor"] = { addon = "PFDB", title = "Test Vendor", spawn = "Innkeeper Farley" }
+}
+env.WorldMapFrame.Show(env.WorldMapFrame)
+env.GetCurrentMapContinent = function() return 2 end
+env.GetCurrentMapZone = function() return 0 end -- continent view
+load_file("continent.lua")
+env.mainmap_inversescale = 0.5
+env.pfMap:UpdateNodes()
+local cpin = env.pfQuestContinentPin1
+assert(cpin and cpin:IsShown(), "Continent pin 1 must show on continent view")
+assert(cpin:GetWidth() == 5,
+  "Continent pin must scale with global mainmap_inversescale (10 * 0.5 = 5), got " .. tostring(cpin:GetWidth()))
+assert(env.pfMap.highlightdb[cpin] ~= nil, "Continent pin entered highlightdb while shown")
+
+-- Switch back to a zone map: continent pins hide and must leave highlightdb
+env.GetCurrentMapZone = function() return 1 end
+env.GetMapInfo = function() return "Elwynn" end
+env.pfMap:UpdateNodes()
+assert(not cpin:IsShown(), "Continent pin must hide on zone view")
+assert(env.pfMap.highlightdb[cpin] == nil, "Hidden continent pin must be removed from highlightdb")
+env.CreateFrame = origCreateFrame
+print("  PASS: Continent scaling and highlightdb cleanup verified")
+
+print("[TEST] Browser survives stale/missing favorite quest & item IDs and uses pfBrowser.selectState...")
+env.pfUI = env.pfUI or { api = {} }
+env.pfUI.font_default = "Fonts\\FRIZQT__.TTF"
+env.pfUI_config = { global = { font_size = 12 } }
+env.pfUI.api.CreateScrollFrame = function(n, p)
+  local sf = env.CreateFrame("ScrollFrame", n, p)
+  sf.SetScrollChild = function() end
+  return sf
+end
+env.pfUI.api.CreateScrollChild = function(n, p) return env.CreateFrame("Frame", n, p) end
+env.pfUI.api.SkinButton = function() end
+env.pfUI.api.CreateBackdrop = function() end
+env.pfUI.api.SetButtonFontColor = function() end
+env.pfQuestTheme = {
+  accent = { 0.2, 1, 0.8 },
+  SkinPanel = function() end,
+  HeaderStrip = function() end,
+}
+env.UISpecialFrames = env.UISpecialFrames or {}
+env.GetMouseFocus = function() return nil end
+env.IsControlKeyDown = function() return false end
+env.strlower = env.strlower or string.lower
+env.strlen = env.strlen or string.len
+env.PlaySound = env.PlaySound or function() end
+env.GetItemInfo = env.GetItemInfo or function() return nil end
+env.GetItemQualityColor = env.GetItemQualityColor or function() return 1, 1, 1, "|cffffffff" end
+env.GameTooltip.SetOwner = env.GameTooltip.SetOwner or function() end
+env.GameTooltip.AddDoubleLine = env.GameTooltip.AddDoubleLine or function() end
+env.GameTooltip.SetText = env.GameTooltip.SetText or function() end
+env.CreateFrame = function(fType, name, parent, template)
+  local fr = origCreateFrame(fType, name, parent, template)
+  fr.SetResizable = fr.SetResizable or function() end
+  fr.StartSizing = fr.StartSizing or function() end
+  fr.SetFocus = fr.SetFocus or function() end
+  fr.SetHitRectInsets = fr.SetHitRectInsets or function() end
+  fr.RegisterForClicks = fr.RegisterForClicks or function() end
+  fr.GetTexture = fr.GetTexture or function() return fr._tex end
+  fr.SetTexture = fr.SetTexture or function(self, t) fr._tex = t end
+  fr.GetStringWidth = fr.GetStringWidth or function(s) return #(s._text or "") * 6 end
+  local origCT = fr.CreateTexture
+  fr.CreateTexture = function(s, n, l, inh)
+    local tx = origCT(s, n, l, inh)
+    tx.GetTexture = tx.GetTexture or function(t) return t._tex end
+    tx.SetTexture = tx.SetTexture or function(t, v) t._tex = v end
+    return tx
+  end
+  local origCFS = fr.CreateFontString
+  fr.CreateFontString = function(s, n, l, inh)
+    local fs = origCFS(s, n, l, inh)
+    fs.GetStringWidth = fs.GetStringWidth or function(t) return #(t._text or "") * 6 end
+    return fs
+  end
+  return fr
+end
+env.pfDB["refloot"] = env.pfDB["refloot"] or { data = {} }
+env.pfDB["objects"] = env.pfDB["objects"] or { data = {}, loc = {} }
+env.pfBrowser_fav = {
+  units = {},
+  objects = {},
+  items = { [888888] = "Deleted Favorite Item" },
+  quests = { [888889] = "Deleted Favorite Quest" },
+}
+load_file("browser.lua")
+-- Trigger OnShow + OnUpdate search refresh (debounce 0.5s with 0.1s elapsed steps)
+env.pfBrowser:FireScript("OnShow")
+env.pfBrowser.input:SetText("")
+env.pfBrowser.input:FireScript("OnTextChanged")
+for _ = 1, 6 do
+  env.arg1 = 0.1
+  env.pfBrowser:FireScript("OnUpdate")
+end
+local qbtn = env.pfBrowser.tabs["quests"].buttons[1]
+assert(qbtn and qbtn:IsShown(), "Stale favorite quest row must render without error")
+local ibtn = env.pfBrowser.tabs["items"].buttons[1]
+assert(ibtn and ibtn:IsShown(), "Stale favorite item row must render without error")
+local enterSpecial = ibtn["U"]:GetScript("OnEnter")
+env.this = ibtn["U"]
+enterSpecial()
+
+-- pfBrowser.selectState drives Ctrl multi-select on item source buttons
+local searchedMulti = false
+local savedSearchItem = env.pfDatabase.SearchItem
+env.pfDatabase.SearchItem = function(self, name, meta)
+  searchedMulti = (name == "Deleted Favorite Item")
+  return {}
+end
+env.pfBrowser.selectState = "active"
+env.this = ibtn["U"]
+ibtn["U"]:GetScript("OnClick")()
+assert(searchedMulti == true, "Item U button click must read pfBrowser.selectState")
+env.pfDatabase.SearchItem = savedSearchItem
+print("  PASS: Browser stale favorite guards and selectState fix verified")

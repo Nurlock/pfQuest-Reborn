@@ -276,7 +276,7 @@ pfQuest.queue = {}
 pfQuest.queueHead = 1
 pfQuest.queueTail = 1
 pfQuest.queueCount = 0 -- Track queue size to avoid O(n) tsize() calls
-pfQuest.abandon = ""
+pfQuest.abandoned = {}
 pfQuest.questlog = {}
 pfQuest.questlog_tmp = {}
 pfQuest.announcedQuests = {}
@@ -446,8 +446,9 @@ pfQuest:SetScript("OnUpdate", function()
 
         -- write pfQuest.questlog history
         local hkey = tonumber(entry[2]) or entry[2]
-        if entry[1] == pfQuest.abandon then
+        if pfQuest.abandoned[entry[1]] then
           pfQuest_history[hkey] = nil
+          pfQuest.abandoned[entry[1]] = nil
         else
           pfQuest_history[hkey] = { time(), UnitLevel("player") }
           if not (pfQuest.lock and pfQuest.lock > GetTime()) and not pfQuest.announcedQuests[entry[2]] then
@@ -480,9 +481,8 @@ pfQuest:SetScript("OnUpdate", function()
         if pfQuest.partyapi and pfQuest.partyapi.BroadcastQuestRemove then
           pfQuest.partyapi.BroadcastQuestRemove(entry[2], entry[1])
         end
-
-        pfQuest.abandon = ""
       else
+        pfQuest.abandoned[entry[1]] = nil
         if entry[4] == "NEW" then
           pfQuest:Debug("|cff55ff55New Quest: " .. entry[1] .. " (" .. entry[2] .. ")")
         else
@@ -1084,57 +1084,28 @@ function pfQuest:AddWorldMapIntegration()
     UIDropDownMenu_JustifyText("RIGHT", pfQuest.mapButton)
   end
 
+  local trackingMethods = {
+    "All Quests",
+    "Tracked Quests",
+    "Manual Selection",
+    "Hide Quests",
+    "Current Zone",
+  }
+
   function pfQuest.mapButton:UpdateMenu()
     local function CreateEntries()
-      local info = {}
-      info.text = pfQuest_Loc["All Quests"]
-      info.checked = false
-      info.func = function()
+      local onClick = function()
         UIDropDownMenu_SetSelectedID(pfQuest.mapButton, this:GetID(), 0)
         pfQuest_config["trackingmethod"] = this:GetID()
         pfQuest:ResetAll()
       end
-      UIDropDownMenu_AddButton(info)
-
-      local info = {}
-      info.text = pfQuest_Loc["Tracked Quests"]
-      info.checked = false
-      info.func = function()
-        UIDropDownMenu_SetSelectedID(pfQuest.mapButton, this:GetID(), 0)
-        pfQuest_config["trackingmethod"] = this:GetID()
-        pfQuest:ResetAll()
+      for _, label in ipairs(trackingMethods) do
+        local info = {}
+        info.text = pfQuest_Loc[label]
+        info.checked = false
+        info.func = onClick
+        UIDropDownMenu_AddButton(info)
       end
-      UIDropDownMenu_AddButton(info)
-
-      local info = {}
-      info.text = pfQuest_Loc["Manual Selection"]
-      info.checked = false
-      info.func = function()
-        UIDropDownMenu_SetSelectedID(pfQuest.mapButton, this:GetID(), 0)
-        pfQuest_config["trackingmethod"] = this:GetID()
-        pfQuest:ResetAll()
-      end
-      UIDropDownMenu_AddButton(info)
-
-      local info = {}
-      info.text = pfQuest_Loc["Hide Quests"]
-      info.checked = false
-      info.func = function()
-        UIDropDownMenu_SetSelectedID(pfQuest.mapButton, this:GetID(), 0)
-        pfQuest_config["trackingmethod"] = this:GetID()
-        pfQuest:ResetAll()
-      end
-      UIDropDownMenu_AddButton(info)
-
-      local info = {}
-      info.text = pfQuest_Loc["Current Zone"]
-      info.checked = false
-      info.func = function()
-        UIDropDownMenu_SetSelectedID(pfQuest.mapButton, this:GetID(), 0)
-        pfQuest_config["trackingmethod"] = this:GetID()
-        pfQuest:ResetAll()
-      end
-      UIDropDownMenu_AddButton(info)
     end
 
     UIDropDownMenu_Initialize(pfQuest.mapButton, CreateEntries)
@@ -1208,8 +1179,11 @@ end
 -- Save the abandoned questname to remove from history
 local HookAbandonQuest = AbandonQuest
 AbandonQuest = function()
-  pfQuest.abandon = GetAbandonQuestName()
-  HookAbandonQuest()
+  local name = GetAbandonQuestName()
+  if name and name ~= "" then
+    pfQuest.abandoned[name] = true
+  end
+  if HookAbandonQuest then HookAbandonQuest() end
 end
 
 local function UpdateQuestLevel(button, id)

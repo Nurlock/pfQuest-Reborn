@@ -119,7 +119,7 @@ pfQuestContinent = {
 }
 
 local function ResizeContinentNode(frame)
-  local invScale = pfMap and pfMap.mainmap_inversescale or 1.0
+  local invScale = (pfMap and pfMap.mainmap_inversescale) or mainmap_inversescale or 1.0
   if not frame.icon then
     frame.defsize = tonumber(pfQuest_config["continentNodeSize"]) or 12
     frame.defsize = frame.defsize * invScale
@@ -198,6 +198,9 @@ local function UpdateContinentPins()
       if continentPins[i] then
         continentPins[i]:Hide()
         continentPins[i].node = nil
+        if pfMap and pfMap.highlightdb then
+          pfMap.highlightdb[continentPins[i]] = nil
+        end
       end
     end
 

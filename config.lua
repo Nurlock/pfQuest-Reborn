@@ -43,7 +43,13 @@ local reset = {
     local dialog = StaticPopupDialogs["PFQUEST_RESET"]
     dialog.text = L["Do you really want to reset everything?"]
     dialog.OnAccept = function()
-      pfQuest_config, pfBrowser_fav, pfQuest_history, pfQuest_colors, pfQuest_server, pfQuest_questcache = nil
+      pfQuest_config = nil
+      pfBrowser_fav = nil
+      pfQuest_history = nil
+      pfQuest_colors = nil
+      pfQuest_server = nil
+      pfQuest_questcache = nil
+      pfQuest_track = nil
       ReloadUI()
     end
 
@@ -207,7 +213,7 @@ pfQuest_defconfig = {
   { text = L["General"], default = nil, type = "header" },
   { text = L["Interface"], default = nil, type = "subheader" },
   { text = L["Language"], default = "auto", type = "button", config = "language",
-    width = 100, label = langLabel(), func = langCycle },
+    width = 100, label = langLabel(), labelFunc = langLabel, func = langCycle },
   { text = L["Enable World Map Menu"], default = "1", type = "checkbox", config = "worldmapmenu" },
   { text = L["Enable Minimap Button"], default = "1", type = "checkbox", config = "minimapbutton" },
   { text = L["Enable Quest Log Buttons"], default = "1", type = "checkbox", config = "questlogbuttons" },
@@ -486,19 +492,27 @@ function pfQuestConfig:MigrateHistory()
   end
 
   local match = false
+  local migrated = {}
 
   for entry, data in pairs(pfQuest_history) do
     if type(entry) == "string" then
-      for id in pairs(pfDatabase:GetIDByName(entry, "quests")) do
-        pfQuest_history[id] = { 0, 0 }
-        pfQuest_history[entry] = nil
-        match = true
+      local ids = pfDatabase:GetIDByName(entry, "quests")
+      if ids and next(ids) ~= nil then
+        migrated[entry] = ids
       end
     elseif data == true then
       pfQuest_history[entry] = { 0, 0 }
     elseif type(data) == "table" and not data[1] then
       pfQuest_history[entry] = { 0, 0 }
     end
+  end
+
+  for entry, ids in pairs(migrated) do
+    for id in pairs(ids) do
+      pfQuest_history[id] = { 0, 0 }
+    end
+    pfQuest_history[entry] = nil
+    match = true
   end
 
   if match then
@@ -808,7 +822,7 @@ function pfQuestConfig:CreateConfigEntries(config)
         frame.input.text = frame.input:CreateFontString("Caption", "LOW", "GameFontWhite")
         frame.input.text:SetAllPoints(frame.input)
         frame.input.text:SetFont(pfUI.font_default, pfUI_config.global.font_size, "OUTLINE")
-        frame.input.text:SetText(data.label or "OK")
+        frame.input.text:SetText((data.labelFunc and data.labelFunc()) or data.label or "OK")
         pfUI.api.SkinButton(frame.input)
       end
 
@@ -932,6 +946,8 @@ function pfQuestConfig:UpdateConfigEntries()
             local fmt = data.format or "%.1fx"
             frame.value:SetText(string.format(fmt, newval))
           end
+        elseif data.type == "button" and data.labelFunc and frame.input.text then
+          frame.input.text:SetText(data.labelFunc() or data.label or "OK")
         end
       end
     end

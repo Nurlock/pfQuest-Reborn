@@ -63,6 +63,7 @@ env.ceil = math.ceil
 env.floor = math.floor
 env.gsub = string.gsub
 env.strfind = string.find
+env.AbandonQuest = env.AbandonQuest or function() end
 load_file("compat/client.lua")
 load_file("theme.lua")
 load_file("locales/en.lua")
@@ -475,6 +476,260 @@ env.pfQuest_config["trackingmethod"] = prevTrackingMethod
 assert(rows == 3 and seen["Audit Row Alpha"] and seen["Audit Row Beta"] and seen["Audit Row Gamma"],
   string.format("Reset must rebuild all 3 watched rows despite under-reported count, got %d", rows))
 print("  ✓ PASS: tracker.Reset rebuilds every row despite under-reported quest count")
+
+--------------------------------------------------------------------------------
+-- 15. Mode 5 RefreshZoneTracker survives UpdateNodes and respects non-QUEST tab
+--------------------------------------------------------------------------------
+print("\n[TEST 15] Mode 5 RefreshZoneTracker survives UpdateNodes / objective updates...")
+env.pfQuest_colors = env.pfQuest_colors or {}
+env.IsInInstance = env.IsInInstance or function() return false end
+env.min = env.min or math.min
+env.max = env.max or math.max
+local savedRoute15 = env.pfQuest.route
+env.pfQuest.route = env.pfQuest.route or { Reset = function() end, IsTarget = function() return false end, AddPoint = function() end }
+local origCF15 = env.CreateFrame
+env.CreateFrame = function(fType, name, parent, template)
+  local fr = origCF15(fType, name, parent, template)
+  fr.RegisterForClicks = fr.RegisterForClicks or function() end
+  fr.GetTexture = fr.GetTexture or function() return fr._tex end
+  fr.SetTexture = fr.SetTexture or function(s, t) fr._tex = t end
+  fr.GetStringWidth = fr.GetStringWidth or function(s) return #(s._text or "") * 6 end
+  local origCT = fr.CreateTexture
+  fr.CreateTexture = function(s, n, l, inh)
+    local tx = origCT(s, n, l, inh)
+    tx.GetTexture = tx.GetTexture or function(t) return t._tex end
+    tx.SetTexture = tx.SetTexture or function(t, v) t._tex = v end
+    return tx
+  end
+  local origCFS = fr.CreateFontString
+  fr.CreateFontString = function(s, n, l, inh)
+    local fs = origCFS(s, n, l, inh)
+    fs.GetStringWidth = fs.GetStringWidth or function(t) return #(t._text or "") * 6 end
+    return fs
+  end
+  return fr
+end
+-- Backfill GetStringWidth (and CreateFontString wrapper) onto already-pooled tracker buttons
+for _, b in pairs(env.pfQuest.tracker.buttons or {}) do
+  local origB_CFS = b.CreateFontString
+  if origB_CFS then
+    b.CreateFontString = function(s, n, l, inh)
+      local fs = origB_CFS(s, n, l, inh)
+      fs.GetStringWidth = fs.GetStringWidth or function(t) return #(t._text or "") * 6 end
+      return fs
+    end
+  end
+  if b.text and not b.text.GetStringWidth then
+    b.text.GetStringWidth = function(t) return #(t._text or "") * 6 end
+  end
+  if b.objectives then
+    for _, o in pairs(b.objectives) do
+      if not o.GetStringWidth then
+        o.GetStringWidth = function(t) return #(t._text or "") * 6 end
+      end
+    end
+  end
+end
+env.pfQuest_config["trackingmethod"] = 5
+env.pfMap.playerZone = 14
+env.pfMap:DeleteNode("PFQUEST")
+env.pfQuest.questlog = {
+  [1001] = { qlogid = 1, title = "Bandit Hunt", collapsed = false },
+}
+env.GetNumQuestLogEntries = function() return 1, 1 end
+env.pfQuestCompat.GetQuestLogTitle = function(id)
+  if id ~= 1 then return nil end
+  return "Bandit Hunt", 5, nil, nil, nil, false
+end
+env.IsQuestWatched = function() return false end
+env.GetNumQuestLeaderBoards = function() return 1 end
+env.GetQuestLogLeaderBoard = function() return "Defias Rogue slain: 2/5", "monster", false end
+env.pfMap:AddNode({
+  addon = "PFQUEST", zone = 14, x = 10, y = 20,
+  title = "Bandit Hunt", quest = "Bandit Hunt", questid = 1001, spawn = "Defias Rogue",
+})
+env.GetMapZones = function() return "Durotar" end
+env.pfDB.zones = env.pfDB.zones or { loc = {} }
+env.pfDB.zones.loc[14] = "Durotar"
+env.GetCurrentMapContinent = function() return 1 end
+env.GetCurrentMapZone = function() return 1 end
+env.GetFramerate = function() return 60 end
+
+-- Pre-seed button pool and run UpdateNodes (simulating objective progress refresh)
+env.pfQuest.tracker.mode = "QUEST_TRACKING"
+env.pfQuest.tracker.RefreshZoneTracker()
+assert(env.pfQuest.tracker.buttons[1] and not env.pfQuest.tracker.buttons[1].empty
+  and env.pfQuest.tracker.buttons[1].title == "Bandit Hunt",
+  "setup: Mode 5 tracker must show Bandit Hunt")
+
+-- Simulate UpdateNodes() firing on objective progress with unchanged zoneSig
+env.pfMap:UpdateNodes()
+assert(env.pfQuest.tracker.buttons[1] and not env.pfQuest.tracker.buttons[1].empty
+  and env.pfQuest.tracker.buttons[1].title == "Bandit Hunt",
+  "Mode 5 tracker must NOT turn blank after UpdateNodes() -> Reset()")
+
+-- Switching to DATABASE_TRACKING must not be wiped by RefreshZoneTracker
+env.pfQuest.tracker.mode = "DATABASE_TRACKING"
+env.pfQuest.tracker.buttons[1].empty = nil
+env.pfQuest.tracker.buttons[1].title = "DB Pin Title"
+env.pfQuest.tracker.RefreshZoneTracker()
+assert(env.pfQuest.tracker.buttons[1].title == "DB Pin Title",
+  "RefreshZoneTracker must not clobber DATABASE_TRACKING tab")
+env.pfQuest.tracker.mode = "QUEST_TRACKING"
+print("  ✓ PASS: Mode 5 RefreshZoneTracker survives UpdateNodes and preserves tabs")
+
+--------------------------------------------------------------------------------
+-- 16. Mode 2 Tracked Quests keeps off-zone / continent watched quests in Reset()
+--------------------------------------------------------------------------------
+print("\n[TEST 16] Mode 2 tracker.Reset preserves numeric-keyed watched quests...")
+env.pfQuest_config["trackingmethod"] = 2
+env.IsQuestWatched = function(id) return id == 1 end
+env.pfQuest.questlog = {
+  [1001] = { qlogid = 1, title = "Bandit Hunt", collapsed = false },
+}
+env.pfQuest.tracker.Reset()
+local mode2Btn = env.pfQuest.tracker.buttons[1]
+assert(mode2Btn and not mode2Btn.empty and mode2Btn.title == "Bandit Hunt" and mode2Btn.questid == 1001,
+  "Mode 2 tracker.Reset must attach numeric questid 1001 and keep watched quest")
+env.pfQuest_config["trackingmethod"] = prevTrackingMethod
+env.CreateFrame = origCF15
+env.pfQuest.route = savedRoute15
+print("  ✓ PASS: Mode 2 tracker.Reset preserves watched numeric-ID quests")
+
+--------------------------------------------------------------------------------
+-- 17. Back-to-back AbandonQuest of two quests does not mark them completed
+--------------------------------------------------------------------------------
+print("\n[TEST 17] Back-to-back AbandonQuest keeps both out of pfQuest_history...")
+env.time = env.time or os.time
+local savedLoc = env.pfDatabase.localized
+env.pfDatabase.localized = true
+q.tick = nil
+q.lock = nil
+for k in pairs(q.queue) do q.queue[k] = nil end
+q.queueHead, q.queueTail, q.queueCount = 1, 1, 0
+
+env.pfQuest.questlog = {
+  [5001] = { qlogid = 1, title = "Abandon First", state = "" },
+  [5002] = { qlogid = 2, title = "Abandon Second", state = "" },
+}
+env.pfQuest_history[5001] = nil
+env.pfQuest_history[5002] = nil
+local announceCalls = 0
+local savedAnnounce = env.pfQuestAnnounce
+env.pfQuestAnnounce = { AnnounceQuest = function() announceCalls = announceCalls + 1 end }
+
+local abandoning = "Abandon First"
+env.GetAbandonQuestName = function() return abandoning end
+env.AbandonQuest()
+abandoning = "Abandon Second"
+env.AbandonQuest()
+
+-- Both vanish from quest log; 2 misses queue two REMOVE entries
+env.GetNumQuestLogEntries = function() return 0, 0 end
+env.pfQuest:UpdateQuestlog()
+env.pfQuest:UpdateQuestlog()
+assert(q.queueCount == 2, "two misses must queue 2 REMOVE entries, got " .. tostring(q.queueCount))
+
+env.SetTime(0.5)
+env.pfQuest:FireScript("OnUpdate")
+env.SetTime(0.6)
+env.pfQuest:FireScript("OnUpdate")
+
+assert(q.queueCount == 0, "both REMOVE entries must drain")
+assert(env.pfQuest_history[5001] == nil, "first abandoned quest must NOT be marked complete")
+assert(env.pfQuest_history[5002] == nil, "second abandoned quest must NOT be marked complete")
+assert(announceCalls == 0, "abandoned quests must NOT fire turn-in announcements, got " .. announceCalls)
+
+env.pfQuestAnnounce = savedAnnounce
+env.pfDatabase.localized = savedLoc
+env.SetTime(1000)
+print("  ✓ PASS: Back-to-back AbandonQuest keeps both quests uncompleted")
+
+--------------------------------------------------------------------------------
+-- 18. map.lua AddNode/DeleteNode isolates same-title quests and clears stale .item
+--------------------------------------------------------------------------------
+print("\n[TEST 18] map AddNode/DeleteNode drops stale .item and isolates same-title quests...")
+env.pfMap:DeleteNode("PFTEST18")
+env.pfMap:AddNode({
+  addon = "PFTEST18", zone = 14, x = 22, y = 33,
+  title = "Multi-Drop", quest = "Multi-Drop", questid = 7101,
+  spawn = "Kobold", item = "Wax Candle",
+})
+env.pfMap:AddNode({
+  addon = "PFTEST18", zone = 14, x = 22, y = 33,
+  title = "Multi-Drop", quest = "Multi-Drop", questid = 7101,
+  spawn = "Kobold", item = "Broken Shovel",
+})
+-- Complete Wax Candle -> delete and re-add only Broken Shovel
+env.pfMap:DeleteNode("PFTEST18", "Multi-Drop")
+env.pfMap:AddNode({
+  addon = "PFTEST18", zone = 14, x = 22, y = 33,
+  title = "Multi-Drop", quest = "Multi-Drop", questid = 7101,
+  spawn = "Kobold", item = "Broken Shovel",
+})
+local rebuiltNode = env.pfMap.nodes["PFTEST18"][14]["22|33"]["Multi-Drop\1" .. "7101"]
+assert(rebuiltNode and #rebuiltNode.item == 1 and rebuiltNode.item[1] == "Broken Shovel",
+  "Completed Wax Candle must NOT resurrect in .item after DeleteNode + AddNode")
+
+-- Two same-title different-ID quests with different items stay isolated
+env.pfMap:AddNode({
+  addon = "PFTEST18", zone = 14, x = 22, y = 33,
+  title = "Multi-Drop", quest = "Multi-Drop", questid = 7102,
+  spawn = "Kobold", item = "Secret Scroll",
+})
+local secondNode = env.pfMap.nodes["PFTEST18"][14]["22|33"]["Multi-Drop\1" .. "7102"]
+assert(secondNode and secondNode.questid == 7102 and secondNode.item[1] == "Secret Scroll",
+  "Same-title quest 7102 must keep its own item/questid without sharing 7101's table")
+print("  ✓ PASS: map AddNode/DeleteNode isolates quest nodes and clears stale items")
+
+--------------------------------------------------------------------------------
+-- 18b. DeleteNodesWhere selective match keeps same-title quest alive
+--------------------------------------------------------------------------------
+print("\n[TEST 18b] DeleteNodesWhere selective match keeps same-title quest alive...")
+env.pfMap:DeleteNode("PFTEST18")
+env.pfMap:AddNode({
+  addon = "PFTEST18", zone = 14, x = 22, y = 33,
+  title = "Multi-Drop", quest = "Multi-Drop", questid = 7101,
+  spawn = "Kobold", item = "Wax Candle",
+})
+env.pfMap:AddNode({
+  addon = "PFTEST18", zone = 14, x = 22, y = 33,
+  title = "Multi-Drop", quest = "Multi-Drop", questid = 7102,
+  spawn = "Kobold", item = "Secret Scroll",
+})
+-- Delete only quest 7101 via a selective predicate
+env.pfMap:DeleteNodesWhere("PFTEST18", function(_, node)
+  return node.questid == 7101
+end)
+local kept = env.pfMap.nodes["PFTEST18"][14]["22|33"]["Multi-Drop\1" .. "7102"]
+assert(kept and kept.questid == 7102 and kept.item[1] == "Secret Scroll",
+  "DeleteNodesWhere must NOT delete same-title quest 7102 when only 7101 matches")
+local gone = env.pfMap.nodes["PFTEST18"][14] and env.pfMap.nodes["PFTEST18"][14]["22|33"]["Multi-Drop\1" .. "7101"]
+assert(gone == nil, "DeleteNodesWhere must delete quest 7101 when its predicate matches")
+print("  ✓ PASS: DeleteNodesWhere selective match keeps same-title quest alive")
+
+--------------------------------------------------------------------------------
+-- 19. SearchAreaTriggerID & SearchZoneID update meta.description
+--------------------------------------------------------------------------------
+print("\n[TEST 19] SearchAreaTriggerID and SearchZoneID recompute meta.description...")
+env.pfDB.areatrigger = { data = { [901] = { coords = { { 55.0, 66.0, 14 } } } } }
+env.pfDB.zones = { data = { [902] = { 14, 0, 0, 44.0, 77.0 } }, loc = { [902] = "Echo Ridge" } }
+env.pfDatabase.Reload()
+env.pfDB.quests.loc[7201] = { T = "Explore Ridge" }
+env.pfDB.quests.data[7201] = {
+  lvl = 5, min = 1,
+  ["end"] = { ["U"] = { 104 } },
+  ["obj"] = { ["A"] = { 901 }, ["Z"] = { 902 } },
+}
+env.pfMap:DeleteNode("PFQUEST", "Explore Ridge")
+env.pfDatabase:SearchQuestID(7201, { addon = "PFQUEST", qlogid = 1 })
+local atNode = env.pfMap.nodes["PFQUEST"][14]["55|66"]["Explore Ridge\1" .. "7201"]
+local zNode = env.pfMap.nodes["PFQUEST"][14]["44|77"]["Explore Ridge\1" .. "7201"]
+assert(atNode and atNode.description and string.find(atNode.description, "Explore", 1, true),
+  "AreaTrigger pin must get Explore description, got " .. tostring(atNode and atNode.description))
+assert(zNode and zNode.description and string.find(zNode.description, "Echo Ridge", 1, true),
+  "Zone objective pin must get zone description, got " .. tostring(zNode and zNode.description))
+print("  ✓ PASS: SearchAreaTriggerID and SearchZoneID set accurate descriptions")
 
 print("\n======================================================================")
 print("  ALL 100% QUEST TYPE TESTS PASSED (0 REGRESSIONS)")

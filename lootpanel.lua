@@ -20,6 +20,50 @@ local RANK_INFO = {
 }
 
 local unitDropsCache = {}
+local unitDropsCacheCount = 0
+local UNIT_DROPS_CACHE_MAX = 250
+
+-- Pre-filter packed "__U" strings before touching `tbl["U"]` so querying
+-- drops for one mob never unpacks lootMeta tables across the whole item DB.
+local function RawGetUnitTable(tblObj, unitid, uidPrefix, uidCommaPrefix)
+  local u = rawget(tblObj, "U")
+  if u then
+    return (u[unitid] ~= nil) and u or nil
+  end
+  local raw = rawget(tblObj, "__U")
+  if type(raw) ~= "string" then return nil end
+  if string.sub(raw, 1, string.len(uidPrefix)) == uidPrefix
+     or string.find(raw, uidCommaPrefix, 1, true) then
+    u = tblObj["U"]
+    return (u and u[unitid] ~= nil) and u or nil
+  end
+  return nil
+end
+
+local function RawGetMatchingRefChance(item, matchingRefs, refPatterns)
+  local r = rawget(item, "R")
+  if not r then
+    local raw = rawget(item, "__R")
+    if type(raw) ~= "string" then return nil end
+    local matched = false
+    for _, pat in ipairs(refPatterns) do
+      if string.sub(raw, 1, string.len(pat[1])) == pat[1]
+         or string.find(raw, pat[2], 1, true) then
+        matched = true
+        break
+      end
+    end
+    if not matched then return nil end
+    r = item["R"]
+  end
+  if not r then return nil end
+  for ref, chance in pairs(r) do
+    if matchingRefs[ref] then
+      return chance or 0
+    end
+  end
+  return nil
+end
 
 local function BuildDropsForUnit(unitid)
   local cached = unitDropsCache[unitid]
@@ -28,25 +72,46 @@ local function BuildDropsForUnit(unitid)
   local items = pfDB and pfDB["items"] and pfDB["items"]["data"]
   local refloot = pfDB and pfDB["refloot"] and pfDB["refloot"]["data"]
   local list = {}
+  local uidStr = tostring(unitid)
+  local uidPrefix = uidStr .. ":"
+  local uidCommaPrefix = "," .. uidPrefix
+
+  local matchingRefs, refPatterns = nil, nil
+  if refloot and next(refloot) ~= nil then
+    for ref, refdata in pairs(refloot) do
+      if RawGetUnitTable(refdata, unitid, uidPrefix, uidCommaPrefix) then
+        if not matchingRefs then
+          matchingRefs = {}
+          refPatterns = {}
+        end
+        matchingRefs[ref] = true
+        local refPrefix = tostring(ref) .. ":"
+        table.insert(refPatterns, { refPrefix, "," .. refPrefix })
+      end
+    end
+  end
 
   if items then
     for itemid, item in pairs(items) do
-      if item["U"] and item["U"][unitid] then
-        table.insert(list, { item = itemid, chance = item["U"][unitid] or 0, isRef = false })
-      elseif item["R"] and refloot then
-        for ref, chance in pairs(item["R"]) do
-          local refdata = refloot[ref]
-          if refdata and refdata["U"] and refdata["U"][unitid] then
-            table.insert(list, { item = itemid, chance = chance or 0, isRef = true })
-            break
-          end
+      local u = RawGetUnitTable(item, unitid, uidPrefix, uidCommaPrefix)
+      if u then
+        table.insert(list, { item = itemid, chance = u[unitid] or 0, isRef = false })
+      elseif matchingRefs then
+        local refChance = RawGetMatchingRefChance(item, matchingRefs, refPatterns)
+        if refChance ~= nil then
+          table.insert(list, { item = itemid, chance = refChance, isRef = true })
         end
       end
     end
   end
 
   table.sort(list, function(a, b) return a.chance > b.chance end)
+  if unitDropsCacheCount >= UNIT_DROPS_CACHE_MAX then
+    unitDropsCache = {}
+    unitDropsCacheCount = 0
+  end
   unitDropsCache[unitid] = list
+  unitDropsCacheCount = unitDropsCacheCount + 1
   return list
 end
 
@@ -449,5 +514,4 @@ mapWatcher:SetScript("OnEvent", pfQuestLoot.Hide)
 
 if WorldMapFrame and WorldMapFrame.HookScript then
   WorldMapFrame:HookScript("OnHide", pfQuestLoot.Hide)
-  WorldMapFrame:HookScript("OnHide", function() unitDropsCache = {} end)
 end

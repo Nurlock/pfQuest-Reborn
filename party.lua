@@ -62,10 +62,17 @@ local function DeletePartyQuestNodes(questId, sender)
 
     -- Store surgery (nodes + reverse indexes) lives in map.lua.
     if pfMap.DeleteNodesWhere then
+        local cleanSender = sender and (string.match(sender, "^([^-]+)") or sender)
         pfMap:DeleteNodesWhere("PARTY", function(title, node)
-            return (not sender or node.partyMember == sender) and
-                (not questId or node.questid == questId or (numQId and node.questid == numQId) or
-                node.quest == qTitle or title == nodeTitle or title == qTitle)
+            local memberMatch = true
+            if sender then
+                local m = node and node.partyMember
+                local cleanM = m and (string.match(m, "^([^-]+)") or m)
+                memberMatch = (m == sender) or (cleanM and cleanM == cleanSender)
+            end
+            return memberMatch and
+                (not questId or (node and node.questid == questId) or (numQId and node and node.questid == numQId) or
+                (node and node.quest == qTitle) or title == nodeTitle or title == qTitle)
         end)
     end
 end
@@ -82,12 +89,17 @@ local function DeletePartyQuestsNodes(specs, sender)
         end
     end
     if pfMap.DeleteNodesWhere then
+        local cleanSender = sender and (string.match(sender, "^([^-]+)") or sender)
         pfMap:DeleteNodesWhere("PARTY", function(title, node)
-            if sender and node.partyMember ~= sender then return false end
+            if sender then
+                local m = node and node.partyMember
+                local cleanM = m and (string.match(m, "^([^-]+)") or m)
+                if m ~= sender and cleanM ~= cleanSender then return false end
+            end
             for _, spec in ipairs(specs) do
-                if (not spec.qidRaw) or node.questid == spec.qidRaw
-                    or (spec.numQId and node.questid == spec.numQId)
-                    or node.quest == spec.qTitle
+                if (not spec.qidRaw) or (node and node.questid == spec.qidRaw)
+                    or (spec.numQId and node and node.questid == spec.numQId)
+                    or (node and node.quest == spec.qTitle)
                     or title == spec.nodeTitle or title == spec.qTitle then
                     return true
                 end
@@ -223,31 +235,72 @@ local function CleanupPartyData()
 
     local myName = UnitName("player")
     if myName then
-        validPlayers[myName] = true
+        local name, realm = UnitName("player")
+        validPlayers[name] = true
+        if realm and realm ~= "" then
+            validPlayers[name .. "-" .. realm] = true
+        end
     end
 
     local numRaid = GetNumRaidMembers and GetNumRaidMembers() or 0
     if numRaid > 0 then
         for i = 1, numRaid do
-            local name = UnitName("raid" .. i)
+            local name, realm = UnitName("raid" .. i)
             if name then
                 validPlayers[name] = true
+                if realm and realm ~= "" then
+                    validPlayers[name .. "-" .. realm] = true
+                end
             end
         end
     else
         for i = 1, (GetNumPartyMembers and GetNumPartyMembers() or 0) do
-            local name = UnitName("party" .. i)
+            local name, realm = UnitName("party" .. i)
             if name then
                 validPlayers[name] = true
+                if realm and realm ~= "" then
+                    validPlayers[name .. "-" .. realm] = true
+                end
             end
         end
     end
 
-    for playerName in pairs(partyQuestData) do
-        if not validPlayers[playerName] then
+    local removed = false
+
+    if not IsInGroup() then
+        for playerName in pairs(partyQuestData) do
             partyQuestData[playerName] = nil
-            DeletePartyQuestNodes(nil, playerName)
+            removed = true
         end
+        if _G.pfMap and _G.pfMap.DeleteNode then
+            _G.pfMap:DeleteNode("PARTY")
+            removed = true
+        end
+    else
+        for playerName in pairs(partyQuestData) do
+            local clean = string.match(playerName, "^([^-]+)") or playerName
+            if not validPlayers[playerName] and not validPlayers[clean] then
+                partyQuestData[playerName] = nil
+                DeletePartyQuestNodes(nil, playerName)
+                removed = true
+            end
+        end
+
+        if _G.pfMap and _G.pfMap.DeleteNodesWhere then
+            local pruned = _G.pfMap:DeleteNodesWhere("PARTY", function(title, node)
+                if node and node.partyMember then
+                    local m = node.partyMember
+                    local clean = string.match(m, "^([^-]+)") or m
+                    return not validPlayers[m] and not validPlayers[clean]
+                end
+                return false
+            end)
+            if pruned then removed = true end
+        end
+    end
+
+    if removed and _G.pfMap and _G.pfMap.RequestUpdate then
+        _G.pfMap:RequestUpdate()
     end
 
     -- Age-prune per-sender throttle entries: 300s ≫ the 1s/10s cooldown
@@ -270,10 +323,32 @@ local cachedLogObjectives = nil
 local function GetLogObjectives()
     if cachedLogObjectives then return cachedLogObjectives end
     local byTitle = {}
+    local isWotlk = pfQuestCompat and pfQuestCompat.client and pfQuestCompat.client >= 30300 and type(GetQuestLogTitle) == "function"
     for qid = 1, GetNumQuestLogEntries() do
         local questTitle, _, _, header = pfQuestCompat.GetQuestLogTitle(qid)
         if questTitle and not header then
+            local resolvedId = nil
+            if isWotlk then
+                local rawTitle, _, _, _, rawHeader, _, _, _, logQuestId = GetQuestLogTitle(qid)
+                if rawTitle == questTitle and not rawHeader and type(logQuestId) == "number" and logQuestId > 0 then
+                    resolvedId = logQuestId
+                end
+            end
+            if not resolvedId and GetQuestLink then
+                local link = GetQuestLink(qid)
+                resolvedId = link and tonumber(string.match(link, "quest:(%d+)"))
+            end
+            if not resolvedId and pfQuest and pfQuest.GetIdByLog then
+                resolvedId = pfQuest:GetIdByLog(qid, questTitle)
+            end
+            if not resolvedId and pfDatabase and pfDatabase.nameIndex and pfDatabase.nameIndex["quests"] then
+                local byName = pfDatabase.nameIndex["quests"][questTitle]
+                if byName and byName[1] and not byName[2] then
+                    resolvedId = tonumber(byName[1]) or byName[1]
+                end
+            end
             local list = {}
+            list.questId = resolvedId
             byTitle[questTitle] = list
             for i = 1, GetNumQuestLeaderBoards(qid) or 0 do
                 local text = GetQuestLogLeaderBoard(i, qid)
@@ -387,86 +462,80 @@ local function RebuildQuestMappings()
         mappedQuestSet[questTitle] = true
     end
 
-    for questId, localizedData in pairs(questsLoc) do
-        local questTitle = localizedData["T"]
+    local function MapSingleQuest(questId, questTitle, activeObjs)
+        local questsData = pfDB["quests"]["data"]
+        local questData = questsData[questId] or (tonumber(questId) and questsData[tonumber(questId)]) or questsData[tostring(questId)]
+        local resolvedId = tonumber(questId) or questId
+        dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Matching quest: " .. questTitle .. " (ID: " .. tostring(resolvedId) .. ")")
 
-        if questTitle and activeQuests[questTitle] then
-                            dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Matching quest: " .. questTitle .. " (ID: " .. questId .. ")")
+        if questData and questData["obj"] then
+            dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Quest has obj table")
 
-            local questData = pfDB["quests"]["data"][questId]
-            if questData and questData["obj"] then
-                                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Quest has obj table")
+            if questData["obj"]["U"] then
+                local unitLoc = GetDBLoc("units")
+                for _, unitId in pairs(questData["obj"]["U"]) do
+                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Found unit objective: Unit ID " .. tostring(unitId))
 
-                if questData["obj"]["U"] then
-                    for _, unitId in pairs(questData["obj"]["U"]) do
-                                                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Found unit objective: Unit ID " .. tostring(unitId))
+                    if unitLoc and unitLoc[unitId] then
+                        local targetName = unitLoc[unitId]
+                        dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Unit name: " .. targetName)
 
-                        if GetDBLoc("units") and GetDBLoc("units")[unitId] then
-                            local targetName = GetDBLoc("units")[unitId]
+                        for _, activeObj in ipairs(activeObjs) do
+                            dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Checking if quest log objective matches...")
+                            dbg("    Quest log: \"" .. activeObj.objective .. "\"")
+                            dbg("    Target name: \"" .. targetName .. "\"")
 
-                                                            dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Unit name: " .. targetName)
-
-                            for _, activeObj in ipairs(activeQuests[questTitle]) do
-                                dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Checking if quest log objective matches...")
-                                dbg("    Quest log: \"" .. activeObj.objective .. "\"")
-                                dbg("    Target name: \"" .. targetName .. "\"")
-
-                                local objNameBase = activeObj.objective:gsub(" slain$", ""):gsub(" killed$", "")
-                                if objNameBase == targetName or activeObj.objective:find(targetName, 1, true) then
-                                    UpsertMapping(targetName, questTitle, questId, activeObj.objective, activeObj.current, activeObj.total, unitId, "U")
-
-                                                                            dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Added " .. targetName .. " -> " .. questTitle .. " (" .. activeObj.objective .. ": " .. activeObj.current .. "/" .. activeObj.total .. ")")
-                                end
+                            local objNameBase = activeObj.objective:gsub(" slain$", ""):gsub(" killed$", "")
+                            if objNameBase == targetName or activeObj.objective:find(targetName, 1, true) then
+                                UpsertMapping(targetName, questTitle, resolvedId, activeObj.objective, activeObj.current, activeObj.total, unitId, "U")
+                                dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Added " .. targetName .. " -> " .. questTitle .. " (" .. activeObj.objective .. ": " .. activeObj.current .. "/" .. activeObj.total .. ")")
                             end
                         end
                     end
                 end
+            end
 
-                if questData["obj"]["I"] then
-                    for _, itemId in pairs(questData["obj"]["I"]) do
-                                                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Found item objective: Item ID " .. tostring(itemId))
+            if questData["obj"]["I"] then
+                local itemLoc = GetDBLoc("items")
+                local unitLoc = GetDBLoc("units")
+                local objectLoc = GetDBLoc("objects")
+                for _, itemId in pairs(questData["obj"]["I"]) do
+                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Found item objective: Item ID " .. tostring(itemId))
 
-                        local itemName = nil
-                        if GetDBLoc("items") and GetDBLoc("items")[itemId] then
-                            itemName = GetDBLoc("items")[itemId]
+                    local itemName = itemLoc and itemLoc[itemId] or nil
+                    if itemName then
+                        dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Item name: " .. itemName)
+                    end
 
-                                                            dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Item name: " .. itemName)
-                        end
+                    if pfDB["items"] and pfDB["items"]["data"] and pfDB["items"]["data"][itemId] then
+                        local itemData = pfDB["items"]["data"][itemId]
 
-                        if pfDB["items"] and pfDB["items"]["data"] and pfDB["items"]["data"][itemId] then
-                            local itemData = pfDB["items"]["data"][itemId]
+                        if itemData["U"] then
+                            for unitId, dropRate in pairs(itemData["U"]) do
+                                if unitLoc and unitLoc[unitId] then
+                                    local npcName = unitLoc[unitId]
+                                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - NPC " .. npcName .. " drops " .. (itemName or "item " .. itemId) .. " (" .. dropRate .. "%)")
 
-                            if itemData["U"] then
-                                for unitId, dropRate in pairs(itemData["U"]) do
-                                    if GetDBLoc("units") and GetDBLoc("units")[unitId] then
-                                        local npcName = GetDBLoc("units")[unitId]
-
-                                                                                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - NPC " .. npcName .. " drops " .. (itemName or "item " .. itemId) .. " (" .. dropRate .. "%)")
-
-                                        for _, activeObj in ipairs(activeQuests[questTitle]) do
-                                            if itemName and activeObj.objective:find(itemName, 1, true) then
-                                                UpsertMapping(npcName, questTitle, questId, activeObj.objective, activeObj.current, activeObj.total, unitId, "I", itemId)
-
-                                                                                                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Mapped NPC " .. npcName .. " -> " .. questTitle .. " (" .. activeObj.objective .. ")")
-                                            end
+                                    for _, activeObj in ipairs(activeObjs) do
+                                        if itemName and activeObj.objective:find(itemName, 1, true) then
+                                            UpsertMapping(npcName, questTitle, resolvedId, activeObj.objective, activeObj.current, activeObj.total, unitId, "I", itemId)
+                                            dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Mapped NPC " .. npcName .. " -> " .. questTitle .. " (" .. activeObj.objective .. ")")
                                         end
                                     end
                                 end
                             end
+                        end
 
-                            if itemData["O"] then
-                                for objectId, dropRate in pairs(itemData["O"]) do
-                                    if GetDBLoc("objects") and GetDBLoc("objects")[objectId] then
-                                        local objName = GetDBLoc("objects")[objectId]
+                        if itemData["O"] then
+                            for objectId, dropRate in pairs(itemData["O"]) do
+                                if objectLoc and objectLoc[objectId] then
+                                    local objName = objectLoc[objectId]
+                                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Object " .. objName .. " contains " .. (itemName or "item " .. itemId) .. " (" .. dropRate .. "%)")
 
-                                                                                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Object " .. objName .. " contains " .. (itemName or "item " .. itemId) .. " (" .. dropRate .. "%)")
-
-                                        for _, activeObj in ipairs(activeQuests[questTitle]) do
-                                            if itemName and activeObj.objective:find(itemName, 1, true) then
-                                                UpsertMapping(objName, questTitle, questId, activeObj.objective, activeObj.current, activeObj.total, objectId, "I", itemId)
-
-                                                                                                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Mapped object " .. objName .. " -> " .. questTitle .. " (" .. activeObj.objective .. ")")
-                                            end
+                                    for _, activeObj in ipairs(activeObjs) do
+                                        if itemName and activeObj.objective:find(itemName, 1, true) then
+                                            UpsertMapping(objName, questTitle, resolvedId, activeObj.objective, activeObj.current, activeObj.total, objectId, "I", itemId)
+                                            dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Mapped object " .. objName .. " -> " .. questTitle .. " (" .. activeObj.objective .. ")")
                                         end
                                     end
                                 end
@@ -474,26 +543,45 @@ local function RebuildQuestMappings()
                         end
                     end
                 end
+            end
 
-                if questData["obj"]["O"] then
-                    for _, objectId in pairs(questData["obj"]["O"]) do
-                                                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Found object objective: Object ID " .. tostring(objectId))
+            if questData["obj"]["O"] then
+                local objectLoc = GetDBLoc("objects")
+                for _, objectId in pairs(questData["obj"]["O"]) do
+                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Found object objective: Object ID " .. tostring(objectId))
 
-                        if GetDBLoc("objects") and GetDBLoc("objects")[objectId] then
-                            local objectName = GetDBLoc("objects")[objectId]
+                    if objectLoc and objectLoc[objectId] then
+                        local objectName = objectLoc[objectId]
+                        dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Object name: " .. objectName)
 
-                                                            dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Object name: " .. objectName)
-
-                            for _, activeObj in ipairs(activeQuests[questTitle]) do
-                                if activeObj.objective:find(objectName, 1, true) then
-                                    UpsertMapping(objectName, questTitle, questId, activeObj.objective, activeObj.current, activeObj.total, objectId, "O")
-
-                                                                            dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Added " .. objectName .. " -> " .. questTitle .. " (" .. activeObj.objective .. ": " .. activeObj.current .. "/" .. activeObj.total .. ")")
-                                end
+                        for _, activeObj in ipairs(activeObjs) do
+                            if activeObj.objective:find(objectName, 1, true) then
+                                UpsertMapping(objectName, questTitle, resolvedId, activeObj.objective, activeObj.current, activeObj.total, objectId, "O")
+                                dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Added " .. objectName .. " -> " .. questTitle .. " (" .. activeObj.objective .. ": " .. activeObj.current .. "/" .. activeObj.total .. ")")
                             end
                         end
                     end
                 end
+            end
+        end
+    end
+
+    local questsData = pfDB["quests"]["data"]
+    local unresolved = {}
+    for questTitle, objectives in pairs(activeQuests) do
+        local qid = objectives.questId
+        if qid and (questsData[qid] or (tonumber(qid) and questsData[tonumber(qid)]) or questsData[tostring(qid)]) then
+            MapSingleQuest(qid, questTitle, objectives)
+        else
+            unresolved[questTitle] = objectives
+        end
+    end
+
+    if next(unresolved) ~= nil then
+        for questId, localizedData in pairs(questsLoc) do
+            local questTitle = localizedData["T"]
+            if questTitle and unresolved[questTitle] then
+                MapSingleQuest(questId, questTitle, unresolved[questTitle])
             end
         end
     end

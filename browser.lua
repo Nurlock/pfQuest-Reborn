@@ -243,7 +243,7 @@ local function ResultButtonClickSpecial()
   local meta = { ["addon"] = "PFDB" }
   local maps = {}
   if this.buttonType == "O" or this.buttonType == "U" then
-    if this.selectState then
+    if pfBrowser.selectState then
       maps = pfDatabase:SearchItem(this:GetParent().name, meta)
     else
       maps = pfDatabase:SearchItemID(param, meta, nil, { [this.buttonType] = true })
@@ -264,7 +264,7 @@ local function ResultButtonEnterSpecial()
 
   -- unit
   if this.buttonType == "U" then
-    if items[id]["U"] then
+    if items[id] and items[id]["U"] then
       GameTooltip:SetText(pfQuest_Loc["Looted from"], 0.3, 1, 0.8)
       for unitID in pairs(items[id]["U"]) do
         count = count + 1
@@ -315,7 +315,7 @@ local function ResultButtonEnterSpecial()
 
   -- object
   elseif this.buttonType == "O" then
-    if items[id]["O"] then
+    if items[id] and items[id]["O"] then
       GameTooltip:SetText(pfQuest_Loc["Looted from"], 0.3, 1, 0.8)
       for objectID in pairs(items[id]["O"]) do
         count = count + 1
@@ -366,7 +366,7 @@ local function ResultButtonEnterSpecial()
 
   -- vendor
   elseif this.buttonType == "V" then
-    if items[id]["V"] then
+    if items[id] and items[id]["V"] then
       GameTooltip:SetText(pfQuest_Loc["Sold by"], 0.3, 1, 0.8)
       for unitID, sellcount in pairs(items[id]["V"]) do
         count = count + 1
@@ -436,7 +436,8 @@ local function ResultButtonReload(self)
 
   -- actions by search type
   if self.btype == "quests" then
-    self.name = pfDB[self.btype]["loc"][self.id]["T"]
+    local qLoc = pfDB[self.btype] and pfDB[self.btype]["loc"] and pfDB[self.btype]["loc"][self.id]
+    self.name = (qLoc and qLoc["T"]) or self.name or UNKNOWN
     self.text:SetText("|cffffcc00|Hquest:0:0:0:0|h[" .. self.name .. "]|h|r")
   elseif self.btype == "units" or self.btype == "objects" then
     local level = pfDB[self.btype]["data"][self.id] and pfDB[self.btype]["data"][self.id]["lvl"] or ""
