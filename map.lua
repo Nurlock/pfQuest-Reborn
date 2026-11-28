@@ -520,7 +520,7 @@ function pfMap:ShowTooltip(meta, tooltip)
                 or ""
               tooltip:AddLine(
                 "|cffaaaaaa- |r"
-                  .. pfQuest_Loc["Buy"]
+                  .. "Buy"
                   .. ": "
                   .. itemName
                   .. ": "
@@ -540,7 +540,7 @@ function pfMap:ShowTooltip(meta, tooltip)
 
     if not catch then
       if meta["partyMember"] then
-        tooltip:AddLine("|cff555555[|cff33ffcc!|cff555555]|r " .. (meta["quest"] or "?") .. " (|cff33ffcc" .. (pfQuest_Loc["Party: "] or "Party: ") .. meta["partyMember"] .. "|r)", 1, 1, 0.7)
+        tooltip:AddLine("|cff555555[|cff33ffcc!|cff555555]|r " .. (meta["quest"] or "?") .. " (|cff33ffcc" .. ("Party: " or "Party: ") .. meta["partyMember"] .. "|r)", 1, 1, 0.7)
       else
         tooltip:AddLine("|cff555555[|cffffcc00!|cff555555]|r " .. meta["quest"], 1, 1, 0.7)
       end
@@ -570,7 +570,7 @@ function pfMap:ShowTooltip(meta, tooltip)
           local sellcount = tonumber(meta["sellcount"]) > 0
               and " |cff555555[|cffcccccc" .. meta["sellcount"] .. "x" .. "|cff555555]"
             or ""
-          tooltip:AddLine("|cffaaaaaa- |r" .. pfQuest_Loc["Buy"] .. ": " .. item .. sellcount, 0.7, 0.7, 0.7)
+          tooltip:AddLine("|cffaaaaaa- |r" .. "Buy" .. ": " .. item .. sellcount, 0.7, 0.7, 0.7)
         end
       end
 
@@ -578,7 +578,7 @@ function pfMap:ShowTooltip(meta, tooltip)
         catchFallback = true
         tooltip:AddLine(
           "|cffaaaaaa- |r"
-            .. (meta["spawntype"] and meta["spawntype"] == "Trigger" and pfQuest_Loc["Explore"] or meta["spawn"]),
+            .. (meta["spawntype"] and meta["spawntype"] == "Trigger" and "Explore" or meta["spawn"]),
           0.7,
           0.7,
           0.7
@@ -592,9 +592,9 @@ function pfMap:ShowTooltip(meta, tooltip)
           tooltip:AddLine(pfDatabase:FormatQuestText(texts["O"]), 1, 1, 0.9, true)
         end
 
-        local qlvlstr = pfQuest_Loc["Level"] .. ": " .. pfMap:HexDifficultyColor(meta["qlvl"]) .. meta["qlvl"] .. "|r"
+        local qlvlstr = "Level" .. ": " .. pfMap:HexDifficultyColor(meta["qlvl"]) .. meta["qlvl"] .. "|r"
         local qminstr = meta["qmin"]
-            and " / " .. pfQuest_Loc["Required"] .. ": " .. pfMap:HexDifficultyColor(meta["qmin"], true) .. meta["qmin"] .. "|r"
+            and " / " .. "Required" .. ": " .. pfMap:HexDifficultyColor(meta["qmin"], true) .. meta["qmin"] .. "|r"
           or ""
         tooltip:AddLine("|cffaaaaaa- |r" .. qlvlstr .. qminstr, 0.8, 0.8, 0.8)
       end
@@ -622,12 +622,12 @@ function pfMap:ShowTooltip(meta, tooltip)
       local sellcount = tonumber(meta["sellcount"]) > 0
           and " |cff555555[|cffcccccc" .. meta["sellcount"] .. "x" .. "|cff555555]"
         or ""
-      tooltip:AddLine(pfQuest_Loc["Vendor"] .. ": " .. item .. sellcount, 1, 1, 1)
+      tooltip:AddLine("Vendor" .. ": " .. item .. sellcount, 1, 1, 1)
     elseif meta["item"][1] then
       local item = meta["itemlink"] or "[" .. meta["item"][1] .. "]"
       local r, g, b = pfMap.tooltip:GetColor(tonumber(meta["droprate"]), 100)
       tooltip:AddLine(
-        "|cffffffff" .. pfQuest_Loc["Loot"] .. ": " .. item .. " |cff555555[|r" .. meta["droprate"] .. "%|cff555555]",
+        "|cffffffff" .. "Loot" .. ": " .. item .. " |cff555555[|r" .. meta["droprate"] .. "%|cff555555]",
         r,
         g,
         b
@@ -1391,20 +1391,20 @@ function pfMap:NodeEnter()
     1,
     0.8
   )
-  tooltip:AddDoubleLine(pfQuest_Loc["Level"] .. ":", (this.level or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
+  tooltip:AddDoubleLine("Level" .. ":", (this.level or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
   if this.spawnid then
     local unitData = pfDB and pfDB["units"] and pfDB["units"]["data"] and pfDB["units"]["data"][this.spawnid]
     if unitData and unitData.rnk then
       local rankText = nil
-      if unitData.rnk == 1 then rankText = pfQuest_Loc["Elite"] or "Elite"
-      elseif unitData.rnk == 2 then rankText = pfQuest_Loc["Rare Elite"] or "Rare Elite"
-      elseif unitData.rnk == 3 then rankText = pfQuest_Loc["Boss"] or "Boss"
-      elseif unitData.rnk == 4 then rankText = pfQuest_Loc["Rare"] or "Rare" end
+      if unitData.rnk == 1 then rankText = "Elite" or "Elite"
+      elseif unitData.rnk == 2 then rankText = "Rare Elite" or "Rare Elite"
+      elseif unitData.rnk == 3 then rankText = "Boss" or "Boss"
+      elseif unitData.rnk == 4 then rankText = "Rare" or "Rare" end
       if rankText then
-        tooltip:AddDoubleLine(pfQuest_Loc["Classification"] or "Classification" .. ":", rankText, 0.8, 0.8, 0.8, 1, 1, 0)
+        tooltip:AddDoubleLine("Classification" or "Classification" .. ":", rankText, 0.8, 0.8, 0.8, 1, 1, 0)
       end
       if pfQuestLoot and pfQuestLoot.HasDrops and pfQuestLoot.HasDrops(this.spawnid) then
-        tooltip:AddLine(pfQuest_Loc["Alt-Click To Show Item Drops"] or "Alt-Click To Show Item Drops", 0.6, 0.6, 0.6)
+        tooltip:AddLine("Alt-Click To Show Item Drops" or "Alt-Click To Show Item Drops", 0.6, 0.6, 0.6)
       end
     end
   end
@@ -1417,18 +1417,18 @@ function pfMap:NodeEnter()
   -- normal case and tells the player nothing.
   if this.faction == "A" or this.faction == "H" then
     tooltip:AddDoubleLine(
-      pfQuest_Loc["Faction"] .. ":",
-      this.faction == "A" and pfQuest_Loc["Alliance"] or pfQuest_Loc["Horde"],
+      "Faction" .. ":",
+      this.faction == "A" and "Alliance" or "Horde",
       0.8, 0.8, 0.8,
       1, 1, 1
     )
   end
-  tooltip:AddDoubleLine(pfQuest_Loc["Type"] .. ":", (this.spawntype or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
-  tooltip:AddDoubleLine(pfQuest_Loc["Respawn"] .. ":", (this.respawn or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
+  tooltip:AddDoubleLine("Type" .. ":", (this.spawntype or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
+  tooltip:AddDoubleLine("Respawn" .. ":", (this.respawn or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
 
   local extras = collectextras(this.node, this.spawn)
   if extras then
-    tooltip:AddLine(pfQuest_Loc["Also here"] .. ":", 0.3, 1, 0.8)
+    tooltip:AddLine("Also here" .. ":", 0.3, 1, 0.8)
     for i = 1, table.getn(extras) do
       local meta = extras[i]
       tooltip:AddDoubleLine(
@@ -1458,7 +1458,7 @@ function pfMap:NodeEnter()
 
   if itemStartMeta then
     tooltip:AddLine(" ")
-    tooltip:AddLine(pfQuest_Loc["Drops from:"] or "Drops from:", 0.8, 0.8, 0.8)
+    tooltip:AddLine("Drops from:" or "Drops from:", 0.8, 0.8, 0.8)
 
     local sorted_sources = {}
     for source_name, data in pairs(itemStartMeta.dropsources_levels) do
@@ -1484,16 +1484,16 @@ function pfMap:NodeEnter()
 
   -- add tooltip help if setting is enabled
   if pfQuest_config["tooltiphelp"] == "1" then
-    local text = pfQuest_Loc["Use <Shift>-Click To Remove Nodes"]
+    local text = "Use <Shift>-Click To Remove Nodes"
 
     if this.cluster then
-      text = pfQuest_Loc["Hold <Ctrl> To Hide Cluster"]
+      text = "Hold <Ctrl> To Hide Cluster"
     elseif tooltip == GameTooltip then
-      text = pfQuest_Loc["Hold <Ctrl> To Hide Minimap Nodes"]
+      text = "Hold <Ctrl> To Hide Minimap Nodes"
     elseif not this.texture then
-      text = pfQuest_Loc["Click Node To Change Color"]
+      text = "Click Node To Change Color"
     elseif this.questid and this.texture and this.layer < 5 then
-      text = pfQuest_Loc["Use <Shift>-Click To Mark Quest As Done"]
+      text = "Use <Shift>-Click To Mark Quest As Done"
     end
 
     -- update tooltip and sizes
@@ -2210,12 +2210,16 @@ end)
 local hlstate, shiftstate, transition, hidecluster, fps, resetmap
 pfMap:SetScript("OnUpdate", function()
   -- handle highlights and animations (only process when WorldMap is visible)
-  if WorldMapFrame:IsShown() and (pfMap.queue_update or transition or pfMap.highlight ~= hlstate or shiftstate ~= hidecluster) then
+  if WorldMapFrame:IsShown() and (pfMap.queue_update or transition or (GetCurrentMapZone and GetCurrentMapZone() ~= 0 and pfMap.highlight ~= hlstate) or shiftstate ~= hidecluster) then
     hlstate, shiftstate, transition = pfMap.highlight, hidecluster, nil
     fps = math.max(0.2, GetFramerate() / 30)
+    -- Highlight zoom/fade is disabled on continent/world view (zone 0):
+    -- 1000+ aggregated pins share those maps and animating them on every
+    -- hover caused mouse lag.  Region view keeps the highlight as-is.
+    local noHL = GetCurrentMapZone and GetCurrentMapZone() == 0
 
     for frame, data in pairs(pfMap.highlightdb) do
-      local highlight = pfMap.highlightdb[frame][pfMap.highlight] and true or nil
+      local highlight = not noHL and pfMap.highlightdb[frame][pfMap.highlight] and true or nil
 
       if hidecluster and frame.cluster then
         -- hide clusters
@@ -2223,7 +2227,7 @@ pfMap:SetScript("OnUpdate", function()
       elseif highlight then
         -- zoom node
         transition = frame:Animate((frame.texture and frame.defsize + 4 or frame.defsize), 1, fps) or transition
-      elseif not highlight and pfMap.highlight then
+      elseif not highlight and pfMap.highlight and not noHL then
         -- fade node
         transition = frame:Animate(frame.defsize, tonumber(pfQuest_config["nodefade"]) or 0.3, fps) or transition
       elseif frame.texture or frame.cluster then

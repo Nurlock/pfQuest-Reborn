@@ -9,7 +9,6 @@ local MAX_ICONS = 18
 local MIN_CONTENT_WIDTH = 120
 local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
-local L = pfQuest_Loc or setmetatable({}, { __index = function(_, k) return k end })
 local min, max, floor, ceil = math.min, math.max, math.floor, math.ceil
 
 local RANK_INFO = {
@@ -223,7 +222,7 @@ panel.header:Hide()
 
 panel.noItems = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 panel.noItems:SetJustifyH("LEFT")
-panel.noItems:SetText(L["No items linked to this NPC"] or "No items linked to this NPC")
+panel.noItems:SetText("No items linked to this NPC")
 panel.noItems:Hide()
 
 local function FormatChance(chance)
@@ -441,15 +440,15 @@ function pfQuestLoot.ShowPinned(nodeFrame)
 
   local headerLines = {
     "|cff4dffcc" .. mobName .. "|r",
-    (pfQuest_Loc["Level"] or "Level") .. ": " .. (nodeFrame.level or unitData.lvl or UNKNOWN),
-    (pfQuest_Loc["Type"] or "Type") .. ": " .. (nodeFrame.spawntype or pfQuest_Loc["Monster"] or "Monster"),
+    ("Level") .. ": " .. (nodeFrame.level or unitData.lvl or UNKNOWN),
+    ("Type") .. ": " .. (nodeFrame.spawntype or "Monster"),
   }
 
   local rankText = RankText(unitData)
   if rankText then table.insert(headerLines, rankText) end
 
   if nodeFrame.respawn then
-    table.insert(headerLines, (pfQuest_Loc["Respawn"] or "Respawn") .. ": " .. nodeFrame.respawn)
+    table.insert(headerLines, ("Respawn") .. ": " .. nodeFrame.respawn)
   end
 
   local drops = GetVisibleDrops(unitid)

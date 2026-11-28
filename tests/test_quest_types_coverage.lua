@@ -44,7 +44,6 @@ env.pfQuest_config = {
   ["trackerexpand"] = "1",
 }
 env.pfQuest_history = {}
-env.pfQuest_Loc = setmetatable({}, { __index = function(_, k) return k end })
 env.pfUI = {
   font_default = "Fonts\\FRIZQT__.TTF",
   api = { SanitizePattern = function(s) return s end, emulated = true }
@@ -66,8 +65,6 @@ env.strfind = string.find
 env.AbandonQuest = env.AbandonQuest or function() end
 load_file("compat/client.lua")
 load_file("theme.lua")
-load_file("locales/en.lua")
-load_file("i18n.lua")
 load_file("database.lua")
 load_file("map.lua")
 load_file("quest.lua")

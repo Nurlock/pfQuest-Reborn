@@ -305,19 +305,19 @@ do -- button panel
     return b
   end
 
-  tracker.btnquest = CreateButton("quests", "TOPLEFT", pfQuest_i18n.t(pfQuest_I18N_ENUM.SHOW_CURRENT_QUESTS), function()
+  tracker.btnquest = CreateButton("quests", "TOPLEFT", "Show Current Quests", function()
     tracker.mode = "QUEST_TRACKING"
     UpdateSortButton()
     pfMap:UpdateNodes()
   end)
 
-  tracker.btndatabase = CreateButton("database", "TOPLEFT", pfQuest_i18n.t(pfQuest_I18N_ENUM.SHOW_DATABASE_RESULTS), function()
+  tracker.btndatabase = CreateButton("database", "TOPLEFT", "Show Database Results", function()
     tracker.mode = "DATABASE_TRACKING"
     UpdateSortButton()
     pfMap:UpdateNodes()
   end)
 
-  tracker.btngiver = CreateButton("giver", "TOPLEFT", pfQuest_i18n.t(pfQuest_I18N_ENUM.SHOW_QUEST_GIVERS), function()
+  tracker.btngiver = CreateButton("giver", "TOPLEFT", "Show Quest Givers", function()
     tracker.mode = "GIVER_TRACKING"
     UpdateSortButton()
     pfMap:UpdateNodes()
@@ -351,25 +351,25 @@ do -- button panel
     pfMap:RequestUpdate()
   end)
 
-  tracker.btnclose = CreateButton("close", "TOPRIGHT", pfQuest_i18n.t(pfQuest_I18N_ENUM.CLOSE_TRACKER), function()
+  tracker.btnclose = CreateButton("close", "TOPRIGHT", "Close Tracker", function()
     DEFAULT_CHAT_FRAME:AddMessage(
-      pfQuest_i18n.t(pfQuest_I18N_ENUM.PFQUEST_TRACKER_IS_NOW_HIDDEN_TYPE_DB_TRACKER_TO_SHOW)
+      "|cff33ffccpf|cffffffffQuest: Tracker is now hidden. Type `/db tracker` to show."
     )
     tracker:Hide()
   end)
 
-  tracker.btnsettings = CreateButton("settings", "TOPRIGHT", pfQuest_i18n.t(pfQuest_I18N_ENUM.OPEN_SETTINGS), function()
+  tracker.btnsettings = CreateButton("settings", "TOPRIGHT", "Open Settings", function()
     if pfQuestConfig then
       pfQuestConfig:Show()
     end
   end)
 
-  tracker.btnclean = CreateButton("clean", "TOPRIGHT", pfQuest_i18n.t(pfQuest_I18N_ENUM.CLEAN_DATABASE_RESULTS), function()
+  tracker.btnclean = CreateButton("clean", "TOPRIGHT", "Clean Database Results", function()
     pfMap:DeleteNode("PFDB")
     pfMap:UpdateNodes()
   end)
 
-  tracker.btnsearch = CreateButton("search", "TOPRIGHT", pfQuest_i18n.t(pfQuest_I18N_ENUM.OPEN_DATABASE_BROWSER), function()
+  tracker.btnsearch = CreateButton("search", "TOPRIGHT", "Open Database Browser", function()
     if pfBrowser then
       pfBrowser:Show()
     end
@@ -681,7 +681,7 @@ function tracker.ButtonEvent(self)
     )
     self.text:SetTextColor(color.r, color.g, color.b)
     self.tooltip =
-      pfQuest_Loc["|cff33ffcc<Click>|r Unfold/Fold Objectives\n|cff33ffcc<Right-Click>|r Show In QuestLog\n|cff33ffcc<Ctrl-Click>|r Show Map / Toggle Color\n|cff33ffcc<Shift-Click>|r Hide Nodes"]
+      "|cff33ffcc<Click>|r Unfold/Fold Objectives\n|cff33ffcc<Right-Click>|r Show In QuestLog\n|cff33ffcc<Ctrl-Click>|r Show Map / Toggle Color\n|cff33ffcc<Shift-Click>|r Hide Nodes"
   elseif tracker.mode == "GIVER_TRACKING" then
     local level = node.qlvl or node.level or UnitLevel("player")
     local color = pfQuestCompat.GetDifficultyColor(level)
@@ -701,12 +701,12 @@ function tracker.ButtonEvent(self)
     self.text:SetText(showlevel .. title)
     self.level = tonumber(level)
     self.tooltip =
-      pfQuest_Loc["|cff33ffcc<Ctrl-Click>|r Show Map / Toggle Color\n|cff33ffcc<Shift-Click>|r Mark As Done"]
+      "|cff33ffcc<Ctrl-Click>|r Show Map / Toggle Color\n|cff33ffcc<Shift-Click>|r Mark As Done"
   elseif tracker.mode == "DATABASE_TRACKING" then
     self.text:SetText(title)
     self.text:SetTextColor(1, 1, 1, 1)
     self.text:SetTextColor(pfMap.str2rgb(title))
-    self.tooltip = pfQuest_Loc["|cff33ffcc<Ctrl-Click>|r Show Map / Toggle Color\n|cff33ffcc<Shift-Click>|r Hide Nodes"]
+    self.tooltip = "|cff33ffcc<Ctrl-Click>|r Show Map / Toggle Color\n|cff33ffcc<Shift-Click>|r Hide Nodes"
   end
 
   -- Mark for sort instead of sorting immediately (deferred)

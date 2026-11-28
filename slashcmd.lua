@@ -13,52 +13,52 @@ SlashCmdList["PFDB"] = function(input, editbox)
 
   if input == "" or input == nil then
     DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest (v" .. pfQuestConfig.version .. "):")
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff lock |cffcccccc - " .. pfQuest_Loc["Lock map tracker"])
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff tracker |cffcccccc - " .. pfQuest_Loc["Show map tracker"])
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff journal |cffcccccc - " .. pfQuest_Loc["Show quest journal"])
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff arrow |cffcccccc - " .. pfQuest_Loc["Show quest arrow"])
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff lock |cffcccccc - " .. "Lock map tracker")
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff tracker |cffcccccc - " .. "Show map tracker")
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff journal |cffcccccc - " .. "Show quest journal")
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff arrow |cffcccccc - " .. "Show quest arrow")
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff show |cffcccccc - " .. pfQuest_Loc["Show database interface"]
+      "|cff33ffcc/db|cffffffff show |cffcccccc - " .. "Show database interface"
     )
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff config |cffcccccc - " .. pfQuest_Loc["Show configuration interface"]
+      "|cff33ffcc/db|cffffffff config |cffcccccc - " .. "Show configuration interface"
     )
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff locale |cffcccccc - " .. pfQuest_Loc["Display addon locales"]
+      "|cff33ffcc/db|cffffffff locale |cffcccccc - " .. "Display addon locales"
     )
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff track <list>|cffcccccc - " .. pfQuest_Loc["Show available tracking lists"]
+      "|cff33ffcc/db|cffffffff track <list>|cffcccccc - " .. "Show available tracking lists"
     )
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff unit <unit> |cffcccccc - " .. pfQuest_Loc["Search unit"])
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff unit <unit> |cffcccccc - " .. "Search unit")
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff object <gameobject> |cffcccccc - " .. pfQuest_Loc["Search object"]
+      "|cff33ffcc/db|cffffffff object <gameobject> |cffcccccc - " .. "Search object"
     )
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff item <item> |cffcccccc - " .. pfQuest_Loc["Search loot"])
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff item <item> |cffcccccc - " .. "Search loot")
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff vendor <item> |cffcccccc - " .. pfQuest_Loc["Search item vendors"]
-    )
-    DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff quest <questname> |cffcccccc - " .. pfQuest_Loc["Show specific quest"]
+      "|cff33ffcc/db|cffffffff vendor <item> |cffcccccc - " .. "Search item vendors"
     )
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff quests |cffcccccc - " .. pfQuest_Loc["Show all quests on map"]
-    )
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff clean |cffcccccc - " .. pfQuest_Loc["Clean Map"])
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff reset |cffcccccc - " .. pfQuest_Loc["Reset Map"])
-    DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff scan |cffcccccc - " .. pfQuest_Loc["Scan the server for custom items"]
+      "|cff33ffcc/db|cffffffff quest <questname> |cffcccccc - " .. "Show specific quest"
     )
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff query |cffcccccc - " .. pfQuest_Loc["Query the server for completed quests"]
+      "|cff33ffcc/db|cffffffff quests |cffcccccc - " .. "Show all quests on map"
+    )
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff clean |cffcccccc - " .. "Clean Map")
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc/db|cffffffff reset |cffcccccc - " .. "Reset Map")
+    DEFAULT_CHAT_FRAME:AddMessage(
+      "|cff33ffcc/db|cffffffff scan |cffcccccc - " .. "Scan the server for custom items"
     )
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff debug |cffcccccc - " .. pfQuest_Loc["Toggle debug mode"]
+      "|cff33ffcc/db|cffffffff query |cffcccccc - " .. "Query the server for completed quests"
     )
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff meta |cffcccccc - " .. pfQuest_Loc["Alias for /db track"]
+      "|cff33ffcc/db|cffffffff debug |cffcccccc - " .. "Toggle debug mode"
     )
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffcc/db|cffffffff bug |cffcccccc - " .. pfQuest_Loc["Report issues: https://github.com/Nurlock/pfQuest-Reborn/issues"]
+      "|cff33ffcc/db|cffffffff meta |cffcccccc - " .. "Alias for /db track"
+    )
+    DEFAULT_CHAT_FRAME:AddMessage(
+      "|cff33ffcc/db|cffffffff bug |cffcccccc - " .. "Report issues: https://github.com/Nurlock/pfQuest-Reborn/issues"
     )
     return
   end
@@ -92,7 +92,7 @@ SlashCmdList["PFDB"] = function(input, editbox)
   -- argument: bug / issues
   if arg1 == "bug" or arg1 == "issues" then
     local url = "https://github.com/Nurlock/pfQuest-Reborn/issues"
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest: " .. pfQuest_Loc["Report issues:"] .. " |cffffffff" .. url .. "|r")
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest: " .. "Report issues:" .. " |cffffffff" .. url .. "|r")
     if pfQuest and pfQuest.ShowURL then
       pfQuest:ShowURL(url)
     elseif StaticPopupDialogs and StaticPopupDialogs["PFQUEST_URLCOPY"] and StaticPopup_Show then
@@ -157,7 +157,7 @@ SlashCmdList["PFDB"] = function(input, editbox)
 
       DEFAULT_CHAT_FRAME:AddMessage(
         string.format(
-          pfQuest_Loc['Available tracking targets are: %s. Or type "|cff33ffcc/db track clean|r" to untrack all.'],
+          'Available tracking targets are: %s. Or type "|cff33ffcc/db track clean|r" to untrack all.',
           available
         )
       )
@@ -216,7 +216,7 @@ SlashCmdList["PFDB"] = function(input, editbox)
   if DEFAULT_CHAT_FRAME and deprecated[arg1] then
     DEFAULT_CHAT_FRAME:AddMessage(
       string.format(
-        pfQuest_Loc['|cffffcc00WARNING:|r The command "|cff33ffcc/db %s|r" is deprecated and will be removed soon. Please use the "|cff33ffcc/db track %s|r" instead to achieve the same functionality.'],
+        '|cffffcc00WARNING:|r The command "|cff33ffcc/db %s|r" is deprecated and will be removed soon. Please use the "|cff33ffcc/db track %s|r" instead to achieve the same functionality.',
         arg1,
         arg1
       )
@@ -365,7 +365,7 @@ SlashCmdList["PFDB"] = function(input, editbox)
 
   -- argument: locale
   if arg1 == "locale" then
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc" .. pfQuest_Loc["Locales"] .. "|r:" .. pfDatabase.dbstring)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc" .. "Locales" .. "|r:" .. pfDatabase.dbstring)
     return
   end
 

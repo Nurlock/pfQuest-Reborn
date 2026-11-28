@@ -788,79 +788,79 @@ function pfDatabase:BuildQuestDescription(meta)
 
   if meta.QTYPE == "NPC_START" then
     return string.format(
-      pfQuest_Loc["Speak with |cff33ffcc%s|r to obtain |cffffcc00[!]|cff33ffcc %s|r"],
+      "Speak with |cff33ffcc%s|r to obtain |cffffcc00[!]|cff33ffcc %s|r",
       (meta.spawn or UNKNOWN),
       (meta.quest or UNKNOWN)
     )
   elseif meta.QTYPE == "OBJECT_START" then
     return string.format(
-      pfQuest_Loc["Interact with |cff33ffcc%s|r to obtain |cffffcc00[!]|cff33ffcc %s|r"],
+      "Interact with |cff33ffcc%s|r to obtain |cffffcc00[!]|cff33ffcc %s|r",
       (meta.spawn or UNKNOWN),
       (meta.quest or UNKNOWN)
     )
   elseif meta.QTYPE == "NPC_END" then
     return string.format(
-      pfQuest_Loc["Speak with |cff33ffcc%s|r to complete |cffffcc00[?]|cff33ffcc %s|r"],
+      "Speak with |cff33ffcc%s|r to complete |cffffcc00[?]|cff33ffcc %s|r",
       (meta.spawn or UNKNOWN),
       (meta.quest or UNKNOWN)
     )
   elseif meta.QTYPE == "OBJECT_END" then
     return string.format(
-      pfQuest_Loc["Interact with |cff33ffcc%s|r to complete |cffffcc00[?]|cff33ffcc %s|r"],
+      "Interact with |cff33ffcc%s|r to complete |cffffcc00[?]|cff33ffcc %s|r",
       (meta.spawn or UNKNOWN),
       (meta.quest or UNKNOWN)
     )
   elseif meta.QTYPE == "ITEM_START" then
     if meta.dropsources and meta.dropsources ~= "" then
       return string.format(
-        pfQuest_Loc["Loot |cff33ffcc[%s]|r from |cff33ffcc%s|r to obtain |cffffcc00[!]|cff33ffcc %s|r"] or "Loot |cff33ffcc[%s]|r from |cff33ffcc%s|r to obtain |cffffcc00[!]|cff33ffcc %s|r",
+        "Loot |cff33ffcc[%s]|r from |cff33ffcc%s|r to obtain |cffffcc00[!]|cff33ffcc %s|r",
         (meta.spawn or UNKNOWN),
         meta.dropsources,
         (meta.quest or UNKNOWN)
       )
     else
       return string.format(
-        pfQuest_Loc["Loot |cff33ffcc[%s]|r to obtain |cffffcc00[!]|cff33ffcc %s|r"] or "Loot |cff33ffcc[%s]|r to obtain |cffffcc00[!]|cff33ffcc %s|r",
+        "Loot |cff33ffcc[%s]|r to obtain |cffffcc00[!]|cff33ffcc %s|r",
         (meta.spawn or UNKNOWN),
         (meta.quest or UNKNOWN)
       )
     end
   elseif meta.QTYPE == "UNIT_OBJECTIVE" then
     if pfDatabase:IsFriendly(meta.spawnid) then
-      return string.format(pfQuest_Loc["Talk to |cff33ffcc%s|r"], (meta.spawn or UNKNOWN))
+      return string.format("Talk to |cff33ffcc%s|r", (meta.spawn or UNKNOWN))
     else
-      return string.format(pfQuest_Loc["Kill |cff33ffcc%s|r"], (meta.spawn or UNKNOWN))
+      return string.format("Kill |cff33ffcc%s|r", (meta.spawn or UNKNOWN))
     end
   elseif meta.QTYPE == "UNIT_OBJECTIVE_ITEMREQ" then
     return string.format(
-      pfQuest_Loc["Use |cff33ffcc%s|r on |cff33ffcc%s|r"],
+      "Use |cff33ffcc%s|r on |cff33ffcc%s|r",
       (meta.itemreq or UNKNOWN),
       (meta.spawn or UNKNOWN)
     )
   elseif meta.QTYPE == "OBJECT_OBJECTIVE" then
-    return string.format(pfQuest_Loc["Interact with |cff33ffcc%s|r"], (meta.spawn or UNKNOWN))
+    return string.format("Interact with |cff33ffcc%s|r", (meta.spawn or UNKNOWN))
   elseif meta.QTYPE == "OBJECT_OBJECTIVE_ITEMREQ" then
     return string.format(
-      pfQuest_Loc["Use |cff33ffcc%s|r at |cff33ffcc%s|r"],
+      "Use |cff33ffcc%s|r at |cff33ffcc%s|r",
       (meta.itemreq or UNKNOWN),
       (meta.spawn or UNKNOWN)
     )
   elseif meta.QTYPE == "ITEM_OBJECTIVE_LOOT" then
     return string.format(
-      pfQuest_Loc["Loot |cff33ffcc[%s]|r from |cff33ffcc%s|r"],
+      "Loot |cff33ffcc[%s]|r from |cff33ffcc%s|r",
       (meta.item or UNKNOWN),
       (meta.spawn or UNKNOWN)
     )
   elseif meta.QTYPE == "ITEM_OBJECTIVE_USE" then
     return string.format(
-      pfQuest_Loc["Loot and/or Use |cff33ffcc[%s]|r from |cff33ffcc%s|r"],
+      "Loot and/or Use |cff33ffcc[%s]|r from |cff33ffcc%s|r",
       (meta.item or UNKNOWN),
       (meta.spawn or UNKNOWN)
     )
   elseif meta.QTYPE == "AREATRIGGER_OBJECTIVE" then
-    return string.format(pfQuest_Loc["Explore |cff33ffcc%s|r"], (meta.spawn or UNKNOWN))
+    return string.format("Explore |cff33ffcc%s|r", (meta.spawn or UNKNOWN))
   elseif meta.QTYPE == "ZONE_OBJECTIVE" then
-    return string.format(pfQuest_Loc["Use Quest Item at |cff33ffcc%s|r"], (meta.spawn or UNKNOWN))
+    return string.format("Use Quest Item at |cff33ffcc%s|r", (meta.spawn or UNKNOWN))
   end
 end
 
@@ -889,11 +889,11 @@ function pfDatabase:ShowExtendedTooltip(id, tooltip, parent, anchor, offx, offy)
     queststate = pfQuest.questlog[id] and 1 or queststate
 
     if queststate == 0 then
-      tooltip:AddLine(pfQuest_Loc["You don't have this quest."] .. "\n\n", 1, 0.5, 0.5)
+      tooltip:AddLine("You don't have this quest." .. "\n\n", 1, 0.5, 0.5)
     elseif queststate == 1 then
-      tooltip:AddLine(pfQuest_Loc["You are on this quest."] .. "\n\n", 1, 1, 0.5)
+      tooltip:AddLine("You are on this quest." .. "\n\n", 1, 1, 0.5)
     elseif queststate == 2 then
-      tooltip:AddLine(pfQuest_Loc["You already did this quest."] .. "\n\n", 0.5, 1, 0.5)
+      tooltip:AddLine("You already did this quest." .. "\n\n", 0.5, 1, 0.5)
     end
 
     -- quest start
@@ -905,7 +905,7 @@ function pfDatabase:ShowExtendedTooltip(id, tooltip, parent, anchor, offx, offy)
             entries = entries .. (entries == "" and "" or ", ") .. (pfDB[db]["loc"][id] or UNKNOWN)
           end
 
-          tooltip:AddDoubleLine(pfQuest_Loc["Quest Start"] .. ":", entries, 1, 1, 1, 1, 1, 0.8)
+          tooltip:AddDoubleLine("Quest Start" .. ":", entries, 1, 1, 1, 1, 1, 0.8)
         end
       end
     end
@@ -919,7 +919,7 @@ function pfDatabase:ShowExtendedTooltip(id, tooltip, parent, anchor, offx, offy)
             entries = entries .. (entries == "" and "" or ", ") .. (pfDB[db]["loc"][id] or UNKNOWN)
           end
 
-          tooltip:AddDoubleLine(pfQuest_Loc["Quest End"] .. ":", entries, 1, 1, 1, 1, 1, 0.8)
+          tooltip:AddDoubleLine("Quest End" .. ":", entries, 1, 1, 1, 1, 1, 0.8)
         end
       end
     end
@@ -947,12 +947,12 @@ function pfDatabase:ShowExtendedTooltip(id, tooltip, parent, anchor, offx, offy)
     if data["lvl"] then
       local questlevel = tonumber(data["lvl"])
       local color = pfQuestCompat.GetDifficultyColor(questlevel)
-      tooltip:AddLine("|cffffffff" .. pfQuest_Loc["Quest Level"] .. ": |r" .. questlevel, color.r, color.g, color.b)
+      tooltip:AddLine("|cffffffff" .. "Quest Level" .. ": |r" .. questlevel, color.r, color.g, color.b)
     end
     if data["min"] then
       local questlevel = tonumber(data["min"])
       local color = pfQuestCompat.GetDifficultyColor(questlevel)
-      tooltip:AddLine("|cffffffff" .. pfQuest_Loc["Required Level"] .. ": |r" .. questlevel, color.r, color.g, color.b)
+      tooltip:AddLine("|cffffffff" .. "Required Level" .. ": |r" .. questlevel, color.r, color.g, color.b)
     end
   end
 
@@ -1122,13 +1122,13 @@ function pfDatabase:SearchAreaTriggerID(id, meta, maps, prio)
   meta = meta or {}
 
   local passed_title = meta["title"]
-  meta["spawn"] = pfQuest_Loc["Exploration Mark"]
+  meta["spawn"] = "Exploration Mark"
   meta["spawnid"] = id
   meta["item"] = nil
   meta["title"] = passed_title or meta["quest"] or meta["item"] or meta["spawn"]
-  meta["level"] = pfQuest_Loc["N/A"]
-  meta["spawntype"] = pfQuest_Loc["Trigger"]
-  meta["respawn"] = pfQuest_Loc["N/A"]
+  meta["level"] = "N/A"
+  meta["spawntype"] = "Trigger"
+  meta["respawn"] = "N/A"
   meta["description"] = pfDatabase:BuildQuestDescription(meta)
 
   for _, data in pairs(areatrigger[id]["coords"]) do
@@ -1167,7 +1167,7 @@ function pfDatabase:SearchMobID(id, meta, maps, prio)
   meta["spawnid"] = id
   meta["title"] = passed_title or meta["quest"] or meta["item"] or meta["spawn"]
   meta["level"] = units[id]["lvl"] or UNKNOWN
-  meta["spawntype"] = pfQuest_Loc["Unit"]
+  meta["spawntype"] = "Unit"
   -- Reforged: who this unit belongs to, for the map tooltip (issue #31). Set
   -- unconditionally, nil included: SearchMetaRelation and the quest walk reuse
   -- ONE meta table across every entity they visit, so leaving the previous
@@ -1397,7 +1397,7 @@ function pfDatabase:SearchZoneID(id, meta, maps, prio)
     meta["title"] = passed_title or meta["quest"] or meta["item"] or meta["spawn"]
     meta["zone"] = zone
     meta["level"] = "N/A"
-    meta["spawntype"] = pfQuest_Loc["Area/Zone"]
+    meta["spawntype"] = "Area/Zone"
     meta["respawn"] = "N/A"
     meta["x"] = x
     meta["y"] = y
@@ -1433,10 +1433,10 @@ function pfDatabase:SearchObjectSkill(id)
 
   if pfDB["meta"] and pfDB["meta"]["herbs"] and pfDB["meta"]["herbs"][-id] then
     skill = pfDB["meta"]["herbs"][-id]
-    caption = pfQuest_Loc["Herbalism"]
+    caption = "Herbalism"
   elseif pfDB["meta"] and pfDB["meta"]["mines"] and pfDB["meta"]["mines"][-id] then
     skill = pfDB["meta"]["mines"][-id]
-    caption = pfQuest_Loc["Mining"]
+    caption = "Mining"
   end
 
   return skill, caption
@@ -1460,7 +1460,7 @@ function pfDatabase:SearchObjectID(id, meta, maps, prio)
   meta["spawnid"] = id
   meta["title"] = passed_title or meta["quest"] or meta["item"] or meta["spawn"]
   meta["level"] = skill and string.format("%s [%s]", skill, caption) or nil
-  meta["spawntype"] = pfQuest_Loc["Object"]
+  meta["spawntype"] = "Object"
   -- same reason as SearchMobID above: always assign, so a unit visited earlier
   -- through the same meta table cannot leak its faction onto this object
   meta["faction"] = objects[id]["fac"]
@@ -1793,9 +1793,9 @@ function pfDatabase:SearchItemQuestStarters(id, itemIds, meta, maps)
           item_meta["zone"] = zone
           item_meta["x"] = coords[1]
           item_meta["y"] = coords[2]
-          item_meta["level"] = pfQuest_Loc["N/A"]
-          item_meta["spawntype"] = pfQuest_Loc["Item Drop"]
-          item_meta["respawn"] = pfQuest_Loc["N/A"]
+          item_meta["level"] = "N/A"
+          item_meta["spawntype"] = "Item Drop"
+          item_meta["respawn"] = "N/A"
           item_meta["qlvl"] = quests[id] and quests[id]["lvl"]
           item_meta["qmin"] = quests[id] and quests[id]["min"]
 
@@ -2207,7 +2207,7 @@ function pfDatabase:SearchQuestID(id, meta, maps)
         meta["x"], meta["y"], meta["priority"] = getcluster(data.coords, meta["quest"] .. hash .. map)
         meta["texture"] = pfQuestConfig.path .. "\\img\\cluster_item" .. icon
         pfMap:AddNode(meta, true)
-      elseif meta.spawntype and meta.spawntype == pfQuest_Loc["Unit"] and meta.spawn and not meta.itemreq then
+      elseif meta.spawntype and meta.spawntype == "Unit" and meta.spawn and not meta.itemreq then
         meta["x"], meta["y"], meta["priority"] = getcluster(data.coords, meta["quest"] .. hash .. map)
         meta["texture"] = pfQuestConfig.path .. "\\img\\cluster_mob" .. icon
         pfMap:AddNode(meta, true)
@@ -2773,7 +2773,7 @@ local function LoadCustomData(always)
       pfDB["items"]["loc"][id] = name
     end
     DEFAULT_CHAT_FRAME:AddMessage(
-      "|cff33ffccpf|cffffffffQuest: |cff33ffcc" .. icount .. "|cffffffff " .. pfQuest_Loc["custom items loaded."]
+      "|cff33ffccpf|cffffffffQuest: |cff33ffcc" .. icount .. "|cffffffff " .. "custom items loaded."
     )
   end
 end
@@ -2808,7 +2808,7 @@ end)
 pfServerScan:SetScript("OnShow", function()
   this.scanID = 1
   pfQuest_server["items"] = {}
-  DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest: " .. pfQuest_Loc["Server scan started..."])
+  DEFAULT_CHAT_FRAME:AddMessage("|cff33ffccpf|cffffffffQuest: " .. "Server scan started...")
 end)
 
 local ignore, custom_id, custom_skip = {}
@@ -2821,7 +2821,7 @@ pfServerScan:SetScript("OnUpdate", function()
   -- scan X items per update
   for i = this.scanID, this.scanID + this.perloop do
     pfServerScan.header:SetText(
-      pfQuest_Loc["Scanning server for items..."] .. " " .. string.format("%.1f", 100 * i / this.max) .. "%"
+      "Scanning server for items..." .. " " .. string.format("%.1f", 100 * i / this.max) .. "%"
     )
     local link = "item:" .. i .. ":0:0:0"
 

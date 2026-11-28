@@ -36,8 +36,8 @@ do -- minimap icon
   pfQuestIcon:SetScript("OnEnter", function()
     GameTooltip:SetOwner(this, ANCHOR_BOTTOMLEFT)
     GameTooltip:SetText("|cff33ffccpf|rQuest", 1, 1, 1, 1)
-    GameTooltip:AddDoubleLine(pfQuest_Loc["Left-Click"], pfQuest_Loc["Shortcut Menu"], 1, 1, 1, 1, 1, 1)
-    GameTooltip:AddDoubleLine(pfQuest_Loc["Shift-Click"], pfQuest_Loc["Move Button"], 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Left-Click", "Shortcut Menu", 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Shift-Click", "Move Button", 1, 1, 1, 1, 1, 1)
     GameTooltip:Show()
   end)
 
@@ -202,47 +202,47 @@ do -- tracking menu
   local menu = {
     {
       "database",
-      pfQuest_Loc["Database"],
+      "Database",
       function(list, state)
         ToggleFrame(pfBrowser)
       end,
     },
     { "-" },
-    { "chests", pfQuest_Loc["Chests & Treasures"], pfDatabase.TrackMeta, true },
-    { "herbs", pfQuest_Loc["Herbs & Flowers"], pfDatabase.TrackMeta, true },
-    { "mines", pfQuest_Loc["Mines & Ores"], pfDatabase.TrackMeta, true },
-    { "fish", pfQuest_Loc["Fishing Pools"], pfDatabase.TrackMeta, true },
-    { "rares", pfQuest_Loc["Rare Mobs"], pfDatabase.TrackMeta, true },
+    { "chests", "Chests & Treasures", pfDatabase.TrackMeta, true },
+    { "herbs", "Herbs & Flowers", pfDatabase.TrackMeta, true },
+    { "mines", "Mines & Ores", pfDatabase.TrackMeta, true },
+    { "fish", "Fishing Pools", pfDatabase.TrackMeta, true },
+    { "rares", "Rare Mobs", pfDatabase.TrackMeta, true },
     { "-" },
-    { "auctioneer", pfQuest_Loc["Auctioneer"], pfDatabase.TrackMeta, true },
-    { "banker", pfQuest_Loc["Banker"], pfDatabase.TrackMeta, true },
-    { "battlemaster", pfQuest_Loc["Battlemaster"], pfDatabase.TrackMeta, true },
-    { "flight", pfQuest_Loc["Flight Master"], pfDatabase.TrackMeta, true },
-    { "innkeeper", pfQuest_Loc["Innkeeper"], pfDatabase.TrackMeta, true },
-    { "mailbox", pfQuest_Loc["Mailbox"], pfDatabase.TrackMeta, true },
-    { "meetingstone", pfQuest_Loc["Meeting Stones"], pfDatabase.TrackMeta, true },
-    { "repair", pfQuest_Loc["Repair"], pfDatabase.TrackMeta, true },
-    { "spirithealer", pfQuest_Loc["Spirit Healer"], pfDatabase.TrackMeta, true },
-    { "stablemaster", pfQuest_Loc["Stable Master"], pfDatabase.TrackMeta, true },
-    { "vendor", pfQuest_Loc["Vendor"], pfDatabase.TrackMeta, true },
+    { "auctioneer", "Auctioneer", pfDatabase.TrackMeta, true },
+    { "banker", "Banker", pfDatabase.TrackMeta, true },
+    { "battlemaster", "Battlemaster", pfDatabase.TrackMeta, true },
+    { "flight", "Flight Master", pfDatabase.TrackMeta, true },
+    { "innkeeper", "Innkeeper", pfDatabase.TrackMeta, true },
+    { "mailbox", "Mailbox", pfDatabase.TrackMeta, true },
+    { "meetingstone", "Meeting Stones", pfDatabase.TrackMeta, true },
+    { "repair", "Repair", pfDatabase.TrackMeta, true },
+    { "spirithealer", "Spirit Healer", pfDatabase.TrackMeta, true },
+    { "stablemaster", "Stable Master", pfDatabase.TrackMeta, true },
+    { "vendor", "Vendor", pfDatabase.TrackMeta, true },
     { "-" },
     {
       "journal",
-      pfQuest_Loc["Quest Journal"],
+      "Quest Journal",
       function(list, state)
         ToggleFrame(pfJournal)
       end,
     },
     {
       "welcome",
-      pfQuest_Loc["Welcome Screen"],
+      "Welcome Screen",
       function(list, state)
         ToggleFrame(pfQuestInit)
       end,
     },
     {
       "settings",
-      pfQuest_Loc["Settings"],
+      "Settings",
       function(list, state)
         ToggleFrame(pfQuestConfig)
       end,

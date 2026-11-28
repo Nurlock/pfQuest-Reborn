@@ -714,7 +714,7 @@ pfQuest.route.arrow:SetScript("OnUpdate", function()
   -- only refresh distance text on change
   local distance = floor(target[4] * 10) / 10
   if distance ~= this.distance.number then
-    this.distance:SetText("|cffaaaaaa" .. pfQuest_Loc["Distance"] .. ": " .. string.format("%.1f", distance))
+    this.distance:SetText("|cffaaaaaa" .. "Distance" .. ": " .. string.format("%.1f", distance))
     this.distance.number = distance
     -- Reforged: re-fit the text panel (title/description width changes arrive
     -- through the same paths that change the distance/target)

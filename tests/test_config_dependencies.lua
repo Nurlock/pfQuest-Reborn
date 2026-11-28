@@ -25,9 +25,6 @@ env.pfUI_config = {
   }
 }
 env.pfQuestCompat = {}
-env.pfQuest_Loc = setmetatable({}, {
-  __index = function(t, k) return k end
-})
 env.UISpecialFrames = {}
 env.GetAddOnInfo = function(name) return name, name end
 env.GetAddOnMetadata = function(name, field) return "1.0" end
@@ -225,18 +222,6 @@ assert(reloadedStore.collapsedQuestIDs[12345] == "Durotar",
   "collapse state must survive re-link after reload")
 pfQuest_config.collapsedQuestIDs[12345] = nil
 print("  ✓ PASS: collapse state is linked to pfQuest_config and survives reload")
-
-print("[TEST] Verifying Language button label refreshes via UpdateConfigEntries...")
-local langFrame = GetFrame("language")
-assert(langFrame and langFrame.input and langFrame.input.text, "language button frame must exist")
-pfQuest_config.language = "frFR"
-pfQuestConfig:UpdateConfigEntries()
-assert(langFrame.input.text:GetText() == "Français",
-  "language button must reflect saved language after reload/update, got " .. tostring(langFrame.input.text:GetText()))
-pfQuest_config.language = "auto"
-pfQuestConfig:UpdateConfigEntries()
-assert(langFrame.input.text:GetText() == "Auto", "language button must update back to Auto")
-print("  ✓ PASS: Language button label dynamically tracks pfQuest_config.language")
 
 print("[TEST] Verifying MigrateHistory safely migrates multiple legacy string keys...")
 env.pfDatabase = {
