@@ -108,9 +108,11 @@ jobs:
           zip -r -q "pfQuest-Reborn-${{ steps.ver.outputs.tag }}.zip" pfQuest-Reborn
           ls -la
 
-      - name: Build LoD database module zips (pfquest-db)
+      - name: Build per-flavor full addon zips (pfquest-db)
         run: |
-          # Each ref/<flavor>.db becomes a standalone Load-on-Demand addon zip.
+          # Each ref/<flavor>.db becomes a FULL standalone addon zip
+          # (addon code + that flavor's db). Install exactly ONE zip:
+          # the main pfQuest-Reborn zip (Epoch database) or one flavor zip.
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends lua5.1
           curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -119,11 +121,30 @@ jobs:
           uv sync --frozen
           uv run pfquest-db export-pfrb-all --ref-dir ref --dest ../../dist/mods
           cd ../..
-          # Stamp the release version into every LoD module toc, then zip each module.
           for mod in dist/mods/pfQuest-Reborn-*; do
             flavor="${mod##*/pfQuest-Reborn-}"
-            sed -i "s/^## Version:.*/## Version: ${{ steps.ver.outputs.version }}/" "$mod"/*.toc
-            (cd dist/mods && zip -r -q "../pfQuest-Reborn-${flavor}-${{ steps.ver.outputs.tag }}.zip" "$(basename "$mod")")
+            modname="$(basename "$mod")"
+            # Copy the staged addon code, keeping the flavor's db/ and its
+            # generated init/data.xml + init/enUS.xml (flavor database).
+            for f in dist/pfQuest-Reborn/*; do
+              base="$(basename "$f")"
+              case "$base" in
+                db|init|*.toc) continue;;
+              esac
+              cp -r "$f" "$mod/"
+            done
+            cp dist/pfQuest-Reborn/init/addon.xml "$mod/init/addon.xml"
+            # Standalone toc from the (already version-stamped) main toc.
+            # The LoD-exported toc is overwritten: no Dependencies/LoadOnDemand.
+            maintoc="$(echo dist/pfQuest-Reborn/*.toc)"
+            case "$flavor" in
+              vanilla) title="Vanilla" ;;
+              tbc) title="TBC" ;;
+              wotlk) title="WotLK" ;;
+              *) title="$flavor" ;;
+            esac
+            sed -e "s/\[Reborn\]/[Reborn - $title]/" "$maintoc" > "$mod/$modname.toc"
+            (cd dist/mods && zip -r -q "../pfQuest-Reborn-${flavor}-${{ steps.ver.outputs.tag }}.zip" "$modname")
           done
           ls -la dist/*.zip
 
@@ -190,6 +211,8 @@ jobs:
             else
               echo "See CHANGES-REFORGED.md for the full history."
             fi
+            echo
+            echo "Install exactly one zip: the main zip (Epoch database) or one flavor zip (Vanilla, TBC, WotLK). Flavor zips are full standalone addons."
             echo "__NOTES_EOF__"
           } >> "$GITHUB_OUTPUT"
 

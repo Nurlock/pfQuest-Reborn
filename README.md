@@ -62,6 +62,10 @@ A standalone edition of [pfQuest](https://github.com/shagu/pfQuest) for WoW 3.3.
 
 ## Changing Database Flavors
 
+Release downloads: each flavor zip (for example pfQuest-Reborn-wotlk) is a full
+standalone addon. Install exactly one zip -- the main zip (Epoch database)
+or one flavor zip -- never both.
+
 `pfQuest-Reborn` ships with Project Epoch database tables by default. To swap the active database flavor to standard Vanilla, TBC, or WotLK using the `pfquest-db` CLI tool:
 
 ```bash
