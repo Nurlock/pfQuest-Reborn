@@ -63,7 +63,7 @@ function pfDatabase:SearchAreaTriggerID(id, meta, maps, prio)
   local passed_title = meta["title"]
   meta["spawn"] = "Exploration Mark"
   meta["spawnid"] = id
-  meta["item"] = nil
+  ResetItemMeta(meta) -- independent builder: never inherit item context
   meta["title"] = passed_title or meta["quest"] or meta["spawn"]
   meta["level"] = "N/A"
   meta["spawntype"] = "Trigger"
@@ -93,6 +93,7 @@ end
 -- Reforged: respawn defaults to 0 ("unknown") rather than being compared raw --
 -- a tuple that omits the 4th slot would make `nil > 0` throw out of the node
 -- builder (see the long note that used to live inline in SearchMobID).
+-- Coord tables are packed arrays (no holes): table.getn counts every spawn.
 local function WalkCoords(coords, meta, maps, prio)
   for _, data in pairs(coords) do
     local x, y, zone, respawn = unpack(data)
@@ -157,7 +158,7 @@ local skill = {
 local invalidnames = { "%[DND%]", "%(DND%)", "UNUSED",
                        "%[PH%]", "%[Not used%]", "TEST", "Only GM can see" }
 local function IsInvalidPOIName(name)
-  if not name then return nil end
+  if type(name) ~= "string" then return nil end
   for i = 1, table.getn(invalidnames) do
     if string.find(name, invalidnames[i]) then return true end
   end
@@ -179,8 +180,9 @@ function pfDatabase:SearchMetaRelation(query, meta)
 
   if pfDB["meta"] and pfDB["meta"][track] then
     -- check which faction should be searched
+    local playerFaction = UnitFactionGroup("player")
     local faction = query.faction and string.lower(query.faction)
-      or (UnitFactionGroup("player") and string.lower(UnitFactionGroup("player")))
+      or (playerFaction and string.lower(playerFaction))
     faction = faction == "horde" and "H" or faction == "alliance" and "A" or ""
 
     -- iterate over all tracking entries
@@ -189,7 +191,9 @@ function pfDatabase:SearchMetaRelation(query, meta)
         -- required skill is lower than the queried one
       elseif skill[track] and tonumber(query.max) and tonumber(value) > tonumber(query.max) then
         -- required skill is lower than the queried one
-      elseif not skill[track] and not string.find(value, faction) then
+      -- empty faction (unknown player faction) matches everything on purpose:
+      -- a peer/quest walk with no faction context still shows both sides
+      elseif not skill[track] and faction ~= "" and not string.find(value, faction) then
         -- faction is different from the queried one
       else
         local object = pfDB["objects"]["loc"][math.abs(entry)]
@@ -197,7 +201,7 @@ function pfDatabase:SearchMetaRelation(query, meta)
 
         -- skip internal/invalid entries (see IsInvalidPOIName above)
         if not IsInvalidPOIName(entry < 0 and object or unit) then
-          local prev_icon = meta.icon
+          local prev_icon, prev_tracking = meta.icon, meta.tracking
 
           -- set node as tracking result
           meta.tracking = true
@@ -228,7 +232,7 @@ function pfDatabase:SearchMetaRelation(query, meta)
 
           -- reset meta table
           meta.icon = prev_icon
-          meta.tracking = false
+          meta.tracking = prev_tracking
         end
       end
     end
@@ -318,6 +322,7 @@ function pfDatabase:SearchZoneID(id, meta, maps, prio)
 
     meta = meta or {}
     ResetMeta(meta)
+    ResetItemMeta(meta) -- independent builder: never inherit item context
     local passed_title = meta["title"]
     meta["spawn"] = pfDB.zones.loc[id] or (pfDB.zones.enUS and pfDB.zones.enUS[id]) or UNKNOWN
     meta["spawnid"] = id
@@ -404,12 +409,12 @@ function pfDatabase:SearchObject(obj, meta, partial)
 end
 
 -- Visit every drop source of an item, expanding refloot ("R") into its member
--- units ("U") and objects ("O"). Calls fn(sourceId, kind, chance) once per
--- source, where kind is "U" (unit) or "O" (object). Vendors ("V") are not
--- included; SearchItemID/SearchVendor handle those separately. Pure traversal:
--- callers apply their own chance/allowedTypes filtering. This replaces the
--- three copy-pasted U/O/R walks in SearchItemID and the two in
--- SearchItemQuestStarters.
+-- units ("U") and objects ("O"). Contract: fn(sourceId, kind, chance, isRef)
+-- is called once per source; kind is "U" or "O"; chance is the direct drop
+-- chance, or the parent refloot's chance for ref members (the member's own
+-- chance is display-only); isRef marks refloot members. Vendors ("V") are
+-- not included; SearchItemID/SearchVendor handle those separately. Pure
+-- traversal: callers apply their own chance/allowedTypes filtering.
 local function ForEachItemSource(itemId, fn)
   local it = pfDatabase._d.items[itemId]
   if not it then return end
@@ -542,6 +547,13 @@ function pfDatabase:SearchItemQuestStarters(id, itemIds, meta, maps)
   local objectLoc = pfDB["objects"]["loc"] or pfDB["objects"]["enUS"]
   local questLoc = pfDB["quests"]["loc"] or pfDB["quests"]["enUS"]
 
+  -- total order on ids: numeric when both are, string compare otherwise.
+  -- ids are numbers in practice, but a mixed key must never throw here
+  local function idLess(a, b)
+    if type(a) == "number" and type(b) == "number" then return a < b end
+    return tostring(a) < tostring(b)
+  end
+
   for _, item in pairs(itemIds) do
     if pfDatabase._d.items[item] then
       local drop_sources = {}
@@ -585,11 +597,11 @@ function pfDatabase:SearchItemQuestStarters(id, itemIds, meta, maps)
       ForEachItemSource(item, function(sourceId, kind)
         local ent = kind == "U" and pfDatabase._d.units[sourceId] or pfDatabase._d.objects[sourceId]
         if ent and ent["coords"] then
-          local count = table.getn(ent["coords"])
+          local count = table.getn(ent["coords"]) -- packed array, no holes (DB invariant)
           -- prefer the most spawn points; break ties by lowest id so node
           -- placement is deterministic across sessions (pairs() order is not
           -- stable). Ignore sources with no coordinates.
-          if count > 0 and (count > best_count or (count == best_count and sourceId < best_source.id)) then
+          if count > 0 and (not best_source or count > best_count or (count == best_count and idLess(sourceId, best_source.id))) then
             best_count = count
             best_source = {type = kind == "U" and "unit" or "object", id = sourceId}
           end
@@ -602,7 +614,10 @@ function pfDatabase:SearchItemQuestStarters(id, itemIds, meta, maps)
         if coords_table then
           for _, data in pairs(coords_table) do
             local x, y, zone = unpack(data)
-            if zone and zone > 0 and not zones_coords[zone] then
+            -- lowest tuple wins per zone: pairs() order is not stable, so
+            -- first-seen would place nodes differently across sessions
+            local seen = zones_coords[zone]
+            if zone and zone > 0 and (not seen or x < seen[1] or (x == seen[1] and y < seen[2])) then
               zones_coords[zone] = {x, y}
             end
           end
