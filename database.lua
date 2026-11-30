@@ -129,6 +129,10 @@ local function ApplyDatabaseLocale(mode, locale)
     labels[#labels + 1] = " |cffcccccc[|cffffffff" .. db .. "|cffcccccc:|cff33ffcc" .. chosen .. "|cffcccccc]"
   end
   pfDatabase.dbstring = table.concat(labels)
+  -- locale swap reassigns .loc tables: _d holds .data refs (stable) except
+  -- professions, which is a loc table. Refresh it so GetPlayerSkill
+  -- never reads a stale locale after a fallback swap.
+  if pfDatabase._d then pfDatabase._d.professions = pfDB["professions"]["loc"] or pfDB["professions"]["enUS"] or {} end
 end
 
 function pfDatabase:UpdateDBString()
