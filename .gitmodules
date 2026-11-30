@@ -1,3 +1,3 @@
 [submodule "scripts/PfQuest-db"]
 	path = scripts/PfQuest-db
-	url = https://github.com/Nurlock/PfQuest-db.git
+	url = git@github.com:Nurlock/PfQuest-db.git
