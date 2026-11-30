@@ -48,6 +48,10 @@ env.UnitClass = function() return nil end
 load_file("database-util.lua")
 load_file("database-codec.lua")
 load_file("database.lua")
+load_file("database-search.lua")
+load_file("database-quest.lua")
+load_file("database-identity.lua")
+load_file("database-server.lua")
 
 -- Should not throw an error even with uninitialized race/class
 local ok, err = pcall(function() env.pfDatabase:BuildStaticRejectSet() end)

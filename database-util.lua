@@ -167,4 +167,11 @@ pfDatabase._util = {
   correctEPL = correctEPL,
   EPL_ZONE = EPL_ZONE,
   lev = lev,
+  -- Pre-defined vertex color tables (avoid creating new tables each quest).
+  VERTEX = {
+    BLACK = { 0, 0, 0 },
+    RED = { 1, 0.6, 0.6 },
+    WHITE = { 1, 1, 1 },
+    BLUE = { 0.2, 0.8, 1 },
+  },
 }

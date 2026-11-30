@@ -146,6 +146,10 @@ env.UnitClass = function() return "Monk", "MONK" end
 load_file("database-util.lua")
 load_file("database-codec.lua")
 load_file("database.lua")
+load_file("database-search.lua")
+load_file("database-quest.lua")
+load_file("database-identity.lua")
+load_file("database-server.lua")
 
 assert(env.pfDatabase:GetBitByClass("MONK") == nil, "unknown class token must map to nil")
 
@@ -302,6 +306,41 @@ assert(type(r1) == "table" and r1[1] ~= nil, "duplicate-title quest must resolve
 -- The matching quest is 9201 (its text matches the log text exactly).
 assert(r1[1] == 9201, "duplicate-title resolution must pick the text-matching quest 9201, got " .. tostring(r1[1]))
 print("  PASS: lev cache returns true distance across varying limits")
+
+-- (4) ForEachItemSource: reference-loot ("R") sources must expand into their
+--     member units/objects. The split once left the refloot guard reading a bare
+--     global (always nil), silently skipping every refloot drop.
+print("[TEST] ForEachItemSource: refloot sources expand to member units...")
+env.pfDB.items.data[9300] = {}
+env.pfDB.refloot.data[30] = {}
+local it9300 = env.pfDB.items.data[9300]
+rawset(it9300, "U", {})
+rawset(it9300, "O", {})
+rawset(it9300, "R", { [30] = 50 })
+local rl30 = env.pfDB.refloot.data[30]
+rawset(rl30, "U", { [12] = true })
+rawset(rl30, "O", {})
+env.pfDatabase.Reload()
+local refloot_seen = {}
+local savedSearchMob = env.pfDatabase.SearchMobID
+local savedSearchObj = env.pfDatabase.SearchObjectID
+env.pfDatabase.SearchMobID = function(self, uid, meta, maps)
+  refloot_seen[#refloot_seen + 1] = { "U", uid, meta.droprate }
+  return maps
+end
+env.pfDatabase.SearchObjectID = function(self, oid, meta, maps)
+  refloot_seen[#refloot_seen + 1] = { "O", oid, meta.droprate }
+  return maps
+end
+env.pfDatabase:SearchItemID(9300, {}, {})
+env.pfDatabase.SearchMobID = savedSearchMob
+env.pfDatabase.SearchObjectID = savedSearchObj
+local refloot_hit = false
+for _, s in ipairs(refloot_seen) do
+  if s[1] == "U" and s[2] == 12 then refloot_hit = true end
+end
+assert(refloot_hit, "refloot member unit 12 must be visited (refloot expansion must work)")
+print("  PASS: refloot sources expand to member units")
 
 -- restore the quest-log text providers used by this block
 env.GetQuestLogQuestText = savedQuestText
