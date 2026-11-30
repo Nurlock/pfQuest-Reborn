@@ -454,29 +454,22 @@ function pfDatabase:BuildStaticRejectSet()
     reject[id] = nil
   end
 
-  -- UnitRace/UnitClass may return nil before PLAYER_ENTERING_WORLD.
-  -- In that case skip race/class checks; BuildNameIndex is called again
-  -- from the locale-detection OnUpdate after login, which will populate them.
+  -- Race/class may be unknown before PLAYER_ENTERING_WORLD. The missing-loc
+  -- check does not depend on them, so it always runs; BuildNameIndex runs
+  -- again from the locale-detection OnUpdate after login, filling the rest.
   local _, race = UnitRace("player")
   local _, class = UnitClass("player")
-  local prace = race and pfDatabase:GetBitByRace(race) or nil
-  local pclass = class and pfDatabase:GetBitByClass(class) or nil
-
-  if not prace or not pclass then
-    return
-  end
+  local prace = race and pfDatabase:GetBitByRace(race)
+  local pclass = class and pfDatabase:GetBitByClass(class)
 
   for id in pairs(quests) do
-    -- missing loc name
-    if not pfDB.quests.loc[id] or not pfDB.quests.loc[id].T then
+    local data = quests[id]
+    local locale = pfDB.quests.loc[id]
+    if not locale or not locale.T then
       reject[id] = true
-
-    -- wrong race (only when prace is known)
-    elseif prace and quests[id]["race"] and not (bit.band(quests[id]["race"], prace) == prace) then
+    elseif prace and data.race and bit.band(data.race, prace) ~= prace then
       reject[id] = true
-
-    -- wrong class (only when pclass is known)
-    elseif pclass and quests[id]["class"] and not (bit.band(quests[id]["class"], pclass) == pclass) then
+    elseif pclass and data.class and bit.band(data.class, pclass) ~= pclass then
       reject[id] = true
     end
   end
