@@ -229,6 +229,9 @@ end
 -- Per-sender throttle stamps, age-pruned at the end of CleanupPartyData.
 local lastInboundBySender = {}
 local lastSyncRequestBySender = {}
+-- Inbound burst queues per sender (declared here so CleanupPartyData below
+-- can prune departed senders; appended to by the dispatcher further down).
+local pendingInboundBySender = {}
 
 local function CleanupPartyData()
     local validPlayers = {}
@@ -296,6 +299,19 @@ local function CleanupPartyData()
                 return false
             end)
             if pruned then removed = true end
+        end
+    end
+
+    -- Queued inbound batches belong to departed senders too: same valid-player
+    -- rule as partyQuestData above, or one key accumulates per sender session.
+    for sender in pairs(pendingInboundBySender) do
+        if not IsInGroup() then
+            pendingInboundBySender[sender] = nil
+        else
+            local clean = string.match(sender, "^([^-]+)") or sender
+            if not validPlayers[sender] and not validPlayers[clean] then
+                pendingInboundBySender[sender] = nil
+            end
         end
     end
 
@@ -1255,7 +1271,6 @@ eventFrame:RegisterEvent("QUEST_LOG_UPDATE")
 -- Normal traffic (even full-sync multi-batch) stays far below this.
 local MAX_QUEUED_BATCHES = 16
 
-local pendingInboundBySender = {}
 local INBOUND_THROTTLE_SECS = 1
 
 -- Pull-request cooldown per sender: a reloaded peer asks once, but a
