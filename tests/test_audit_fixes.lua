@@ -248,6 +248,53 @@ assert(env.pfDatabase.GetQuestIDs == savedGetQuestIDs, "GetQuestIDs must be left
 print("  PASS: GetQuestIDs audit coverage complete")
 
 --------------------------------------------------------------------------------
+-- (d) Weak-guess cache threshold, through the real event path. A bare title
+--     match with a level mismatch scores 1 (< 9), so the QUEST_LOG_UPDATE scan
+--     must not persist that guess: a wrong early guess would stick in the
+--     SavedVar forever (database-server.lua cache gate). Case (a) above proves
+--     the score-9 strong guess still caches, so together they bracket the gate.
+--     Wired via FireScript (event -> OnEvent flag -> OnUpdate scan); a direct
+--     GetQuestIDs call would miss that dispatch.
+--------------------------------------------------------------------------------
+print("[TEST] QUEST_LOG_UPDATE path: weak quest-id guess is never cached...")
+env.pfQuest_questcache = {}
+env.pfDB.quests.loc[9300] = { T = "Audit Weak Guess Quest" }
+env.pfDB.quests.data[9300] = { lvl = 60, min = 1 }
+env.pfDatabase:BuildNameIndex()
+env.GetNumQuestLogEntries = function() return 1, 1 end
+env.GetNumQuestLeaderBoards = function() return 0 end
+env.IsQuestWatched = function() return false end
+env.pfQuestCompat.GetQuestLogTitle = function()
+  return "Audit Weak Guess Quest", 10, nil, nil -- level 10 vs db 60 -> score 1
+end
+
+-- OnUpdate harness (same recipe as test_quest_types_coverage test 11)
+local savedLocalized = env.pfDatabase.localized
+env.pfDatabase.localized = true
+env.time = env.time or os.time
+env.SetTime(0.5)
+local q = env.pfQuest
+q.tick, q.lock = nil, nil
+for k in pairs(q.queue or {}) do q.queue[k] = nil end
+q.queueHead, q.queueTail, q.queueCount = 1, 1, 0
+
+q:FireScript("OnEvent", "QUEST_LOG_UPDATE")
+assert(q.updateQuestLog == true, "QUEST_LOG_UPDATE must flag the quest-log scan")
+q:FireScript("OnUpdate")
+
+assert(next(env.pfQuest_questcache) == nil,
+  "weak guess (score < 9) must not be written to pfQuest_questcache")
+
+-- leave no scan state behind for the later blocks
+for k in pairs(q.queue) do q.queue[k] = nil end
+q.queueHead, q.queueTail, q.queueCount = 1, 1, 0
+q.questlog[9300] = nil
+q.updateQuestLog, q.updateQuestGivers = nil, nil
+env.pfDatabase.localized = savedLocalized
+env.pfQuestCompat.GetQuestLogTitle = savedQuestLogTitle
+print("  PASS: weak guess resolves through the event path but is never cached")
+
+--------------------------------------------------------------------------------
 -- Phase-0 refactor regression coverage (from the database.lua review).
 --------------------------------------------------------------------------------
 

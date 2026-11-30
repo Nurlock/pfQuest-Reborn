@@ -172,11 +172,13 @@ function pfDatabase:GetQuestIDs(qid)
     end
   end
 
-  -- nothing matched: return empty and do NOT cache, so the next lookup retries
+  -- nothing matched: return empty and do NOT cache, so the next lookup retries.
+  -- weak guesses (bare name match, score < 9) are not cached either: a wrong
+  -- early guess would otherwise stick forever (save file poison).
   if best == 0 or not results[best] then
     return {}
   end
-  pfQuest_questcache[identifier] = results[best]
+  if best >= 9 then pfQuest_questcache[identifier] = results[best] end
   return results[best]
 end
 
