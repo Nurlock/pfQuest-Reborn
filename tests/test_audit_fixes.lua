@@ -670,3 +670,23 @@ ibtn["U"]:GetScript("OnClick")()
 assert(searchedMulti == true, "Item U button click must read pfBrowser.selectState")
 env.pfDatabase.SearchItem = savedSearchItem
 print("  PASS: Browser stale favorite guards and selectState fix verified")
+
+--------------------------------------------------------------------------------
+-- Registry cardinality: one item feeding two quests must track both.
+-- Before the fix the second registration overwrote the first, so the first
+-- quest never got its DropQuestEntry on bag changes.
+print("[TEST] TrackQuestItemDependency keeps every quest sharing an item...")
+env.pfDatabase:TrackQuestItemDependency(42425, 100)
+env.pfDatabase:TrackQuestItemDependency(42425, 200)
+local set = env.pfDatabase.itemlist.registry[42425]
+assert(set and set[100] and set[200], "both quest ids must be registered for the shared item")
+-- A quest leaving the log prunes only itself; the other quest keeps tracking.
+env.pfQuest.questlog[100] = nil
+env.pfQuest.questlog[200] = { title = "Second" }
+-- drive the real bag-scan handler; a copied loop would stay green even if
+-- the OnUpdate wiring regressed (AGENTS.md: event-path tests)
+env.SetTime(env.GetTime() + 1) -- pass the scan deadline set by registration
+env.pfDatabase.itemlist:FireScript("OnUpdate")
+set = env.pfDatabase.itemlist.registry[42425]
+assert(set and not set[100] and set[200], "only the logged-out quest must be pruned")
+print("  PASS: shared-item registry tracks and prunes per quest")

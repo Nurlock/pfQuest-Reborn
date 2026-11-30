@@ -329,6 +329,10 @@ function M.create_env()
   env.SelectQuestLogEntry = function(index) end
   env.GetQuestLogQuestText = function() return "Description", "Objectives text" end
 
+  -- empty bags/equipment by default: the itemlist bag scan finds nothing
+  env.GetContainerNumSlots = function() return 0 end
+  env.GetInventoryItemLink = function() return nil end
+
   env.SendAddonMessage = function(prefix, msg, channel, target)
     env.sentAddonMessages = env.sentAddonMessages or {}
     table.insert(env.sentAddonMessages, { prefix = prefix, msg = msg, channel = channel, target = target })

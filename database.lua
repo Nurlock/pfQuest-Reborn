@@ -165,7 +165,10 @@ pfDatabase.itemlist.db = {}
 pfDatabase.itemlist.db_tmp = {}
 pfDatabase.itemlist.registry = {}
 pfDatabase.TrackQuestItemDependency = function(self, item, qid)
-  self.itemlist.registry[item] = qid
+  -- one item can feed several quests: keep a set, never overwrite
+  local set = self.itemlist.registry[item]
+  if not set then set = {} self.itemlist.registry[item] = set end
+  set[qid] = true
   -- only set the deadline if a scan isn't already pending
   if not self.itemlist.pending then
     self.itemlist.update = GetTime() + 0.5
@@ -194,10 +197,11 @@ pfDatabase.itemlist:SetScript("OnUpdate", function()
   this.pending = false
 
   -- remove obsolete registry entries
-  for item, qid in pairs(this.registry) do
-    if not pfQuest.questlog[qid] then
-      this.registry[item] = nil
+  for item, qids in pairs(this.registry) do
+    for qid in pairs(qids) do
+      if not pfQuest.questlog[qid] then qids[qid] = nil end
     end
+    if not next(qids) then this.registry[item] = nil end
   end
 
   -- swap db and db_tmp: db_tmp becomes the new db, old db becomes previous
@@ -247,14 +251,14 @@ pfDatabase.itemlist:SetScript("OnUpdate", function()
   -- find new items
   for item in pairs(this.db) do
     if not previous[item] and this.registry[item] then
-      pfQuest:DropQuestEntry(this.registry[item])
+      for qid in pairs(this.registry[item]) do pfQuest:DropQuestEntry(qid) end
     end
   end
 
   -- find removed items
   for item in pairs(previous) do
     if not this.db[item] and this.registry[item] then
-      pfQuest:DropQuestEntry(this.registry[item])
+      for qid in pairs(this.registry[item]) do pfQuest:DropQuestEntry(qid) end
     end
   end
 
