@@ -2,8 +2,9 @@ name: Release
 
 # SINGLE RELEASE AUTHORITY.
 #
-# A release is cut automatically on every push to `main`. The version is
-# computed by CI -- highest existing vMAJOR.MINOR.PATCH tag + 1 patch (first
+# A release is cut automatically on every push to `main`. On `dev`, the same
+# build runs but only uploads the zips as CI artifacts -- no tag, no release.
+# The version is computed by CI -- highest existing vMAJOR.MINOR.PATCH tag + 1 patch (first
 # release: v1.0.0) -- and stamped into the toc at package time, so NO human or
 # agent ever picks the number. A `concurrency` group serializes runs so rapid
 # back-to-back pushes still get distinct, sequential versions.
@@ -12,7 +13,7 @@ name: Release
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "dev"]
   workflow_dispatch:
     inputs:
       version:
@@ -192,7 +193,17 @@ jobs:
             echo "__NOTES_EOF__"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pfQuest-Reborn-${{ steps.ver.outputs.tag }}
+          path: |
+            dist/pfQuest-Reborn-${{ steps.ver.outputs.tag }}.zip
+            dist/pfQuest-Reborn-*-${{ steps.ver.outputs.tag }}.zip
+          if-no-files-found: error
+
       - name: Publish release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
