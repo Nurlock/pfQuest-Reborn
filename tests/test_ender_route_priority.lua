@@ -33,7 +33,13 @@ env.pfUI_config = { global = { font_size = 12 } }
 env.pfQuest = { questlog = {}, collapsedQuestIDs = {}, announcedQuests = {} }
 
 load_file("compat/client.lua")
+load_file("database-util.lua")
+load_file("database-codec.lua")
 load_file("database.lua")
+load_file("database-search.lua")
+load_file("database-quest.lua")
+load_file("database-identity.lua")
+load_file("database-server.lua")
 load_file("map.lua")
 load_file("route.lua")
 

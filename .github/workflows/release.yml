@@ -2,8 +2,9 @@ name: Release
 
 # SINGLE RELEASE AUTHORITY.
 #
-# A release is cut automatically on every push to `main`. The version is
-# computed by CI -- highest existing vMAJOR.MINOR.PATCH tag + 1 patch (first
+# A release is cut automatically on every push to `main`. On `dev`, the same
+# build runs but only uploads the zips as CI artifacts -- no tag, no release.
+# The version is computed by CI -- highest existing vMAJOR.MINOR.PATCH tag + 1 patch (first
 # release: v1.0.0) -- and stamped into the toc at package time, so NO human or
 # agent ever picks the number. A `concurrency` group serializes runs so rapid
 # back-to-back pushes still get distinct, sequential versions.
@@ -12,7 +13,7 @@ name: Release
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "dev"]
   workflow_dispatch:
     inputs:
       version:
@@ -33,6 +34,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: true
 
       - name: Parse check (Lua 5.1, the 3.3.5a client's Lua)
         run: |
@@ -106,6 +108,25 @@ jobs:
           zip -r -q "pfQuest-Reborn-${{ steps.ver.outputs.tag }}.zip" pfQuest-Reborn
           ls -la
 
+      - name: Build LoD database module zips (pfquest-db)
+        run: |
+          # Each ref/<flavor>.db becomes a standalone Load-on-Demand addon zip.
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends lua5.1
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          cd scripts/PfQuest-db
+          uv sync --frozen
+          uv run pfquest-db export-pfrb-all --ref-dir ref --dest ../../dist/mods
+          cd ../..
+          # Stamp the release version into every LoD module toc, then zip each module.
+          for mod in dist/mods/pfQuest-Reborn-*; do
+            flavor="${mod##*/pfQuest-Reborn-}"
+            sed -i "s/^## Version:.*/## Version: ${{ steps.ver.outputs.version }}/" "$mod"/*.toc
+            (cd dist/mods && zip -r -q "../pfQuest-Reborn-${flavor}-${{ steps.ver.outputs.tag }}.zip" "$(basename "$mod")")
+          done
+          ls -la dist/*.zip
+
       - name: Build release notes
         id: notes
         run: |
@@ -172,11 +193,23 @@ jobs:
             echo "__NOTES_EOF__"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pfQuest-Reborn-${{ steps.ver.outputs.tag }}
+          path: |
+            dist/pfQuest-Reborn-${{ steps.ver.outputs.tag }}.zip
+            dist/pfQuest-Reborn-*-${{ steps.ver.outputs.tag }}.zip
+          if-no-files-found: error
+
       - name: Publish release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: pfQuest Reforged ${{ steps.ver.outputs.tag }}
           body: ${{ steps.notes.outputs.notes }}
-          files: dist/pfQuest-Reborn-${{ steps.ver.outputs.tag }}.zip
+          files: |
+            dist/pfQuest-Reborn-${{ steps.ver.outputs.tag }}.zip
+            dist/pfQuest-Reborn-*-${{ steps.ver.outputs.tag }}.zip

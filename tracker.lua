@@ -29,13 +29,10 @@ local function ShowTooltip()
     end
 
     if this.node and this.node.questid then
-      if
-        pfDB["quests"]
-        and pfDB["quests"]["loc"]
-        and pfDB["quests"]["loc"][this.node.questid]
-        and pfDB["quests"]["loc"][this.node.questid]["O"]
-      then
-        GameTooltip:AddLine(pfDatabase:FormatQuestText(pfDB["quests"]["loc"][this.node.questid]["O"]), 1, 1, 1, 1)
+      local qLoc = pfDatabase:GetLocTable("quests")
+      local qEntry = qLoc and qLoc[this.node.questid]
+      if qEntry and qEntry["O"] then
+        GameTooltip:AddLine(pfDatabase:FormatQuestText(qEntry["O"]), 1, 1, 1, 1)
         GameTooltip:AddLine(" ")
       end
 

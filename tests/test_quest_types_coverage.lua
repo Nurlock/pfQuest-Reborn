@@ -65,7 +65,13 @@ env.strfind = string.find
 env.AbandonQuest = env.AbandonQuest or function() end
 load_file("compat/client.lua")
 load_file("theme.lua")
+load_file("database-util.lua")
+load_file("database-codec.lua")
 load_file("database.lua")
+load_file("database-search.lua")
+load_file("database-quest.lua")
+load_file("database-identity.lua")
+load_file("database-server.lua")
 load_file("map.lua")
 load_file("quest.lua")
 load_file("tracker.lua")

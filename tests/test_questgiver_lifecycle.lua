@@ -34,7 +34,13 @@ env.pfUI = { api = { SanitizePattern = function(s) return s end, emulated = true
 load_file("compat/client.lua")
 
 -- Load database
+load_file("database-util.lua")
+load_file("database-codec.lua")
 load_file("database.lua")
+load_file("database-search.lua")
+load_file("database-quest.lua")
+load_file("database-identity.lua")
+load_file("database-server.lua")
 
 -- Load map
 load_file("map.lua")

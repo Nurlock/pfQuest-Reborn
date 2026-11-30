@@ -105,8 +105,7 @@ local function UpdateEntry(self, index)
     self[index]:Show()
   elseif self[index].id then
     local qid = tonumber(self[index].id) or UNKNOWN
-    local qloc = pfDB and pfDB["quests"] and pfDB["quests"]["loc"]
-    local name = (qloc and qloc[self[index].id] and qloc[self[index].id]["T"]) or self[index].id
+    local name = pfDatabase:GetLocName("quests", self[index].id) or self[index].id
     local hist = pfQuest_history and pfQuest_history[tonumber(self[index].id) or self[index].id]
     if type(hist) ~= "table" or type(hist[1]) ~= "number" then
       self[index]:Hide()

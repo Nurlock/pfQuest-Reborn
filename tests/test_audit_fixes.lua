@@ -97,6 +97,7 @@ env.GetMapZones = function(c) return "Elwynn Forest", "Westfall" end
 env.pfQuest = env.pfQuest or {}
 env.pfQuest.tracker = { Reset = function() end }
 env.pfQuest.route = { Reset = function() end }
+mock.db_door(env)
 load_file("compat/client.lua")
 load_file("map.lua")
 
@@ -143,7 +144,13 @@ print("  PASS: deliberate zone change immediately clears pins and mapJustOpened 
 -- and QuestFilter must not bit.band against a nil pclass.
 print("[TEST] Unknown class token: GetBitByClass nil, QuestFilter must not error...")
 env.UnitClass = function() return "Monk", "MONK" end
+load_file("database-util.lua")
+load_file("database-codec.lua")
 load_file("database.lua")
+load_file("database-search.lua")
+load_file("database-quest.lua")
+load_file("database-identity.lua")
+load_file("database-server.lua")
 
 assert(env.pfDatabase:GetBitByClass("MONK") == nil, "unknown class token must map to nil")
 
@@ -239,6 +246,184 @@ env.pfQuestCompat.GetQuestLogTitle = savedQuestLogTitle
 env.GetQuestLogQuestText = savedQuestText
 assert(env.pfDatabase.GetQuestIDs == savedGetQuestIDs, "GetQuestIDs must be left untouched")
 print("  PASS: GetQuestIDs audit coverage complete")
+
+--------------------------------------------------------------------------------
+-- (d) Weak-guess cache threshold, through the real event path. A bare title
+--     match with a level mismatch scores 1 (< 9), so the QUEST_LOG_UPDATE scan
+--     must not persist that guess: a wrong early guess would stick in the
+--     SavedVar forever (database-server.lua cache gate). Case (a) above proves
+--     the score-9 strong guess still caches, so together they bracket the gate.
+--     Wired via FireScript (event -> OnEvent flag -> OnUpdate scan); a direct
+--     GetQuestIDs call would miss that dispatch.
+--------------------------------------------------------------------------------
+print("[TEST] QUEST_LOG_UPDATE path: weak quest-id guess is never cached...")
+env.pfQuest_questcache = {}
+env.pfDB.quests.loc[9300] = { T = "Audit Weak Guess Quest" }
+env.pfDB.quests.data[9300] = { lvl = 60, min = 1 }
+env.pfDatabase:BuildNameIndex()
+env.GetNumQuestLogEntries = function() return 1, 1 end
+env.GetNumQuestLeaderBoards = function() return 0 end
+env.IsQuestWatched = function() return false end
+env.pfQuestCompat.GetQuestLogTitle = function()
+  return "Audit Weak Guess Quest", 10, nil, nil -- level 10 vs db 60 -> score 1
+end
+
+-- OnUpdate harness (same recipe as test_quest_types_coverage test 11)
+local savedLocalized = env.pfDatabase.localized
+env.pfDatabase.localized = true
+env.time = env.time or os.time
+env.SetTime(0.5)
+local q = env.pfQuest
+q.tick, q.lock = nil, nil
+for k in pairs(q.queue or {}) do q.queue[k] = nil end
+q.queueHead, q.queueTail, q.queueCount = 1, 1, 0
+
+q:FireScript("OnEvent", "QUEST_LOG_UPDATE")
+assert(q.updateQuestLog == true, "QUEST_LOG_UPDATE must flag the quest-log scan")
+q:FireScript("OnUpdate")
+
+assert(next(env.pfQuest_questcache) == nil,
+  "weak guess (score < 9) must not be written to pfQuest_questcache")
+
+-- leave no scan state behind for the later blocks
+for k in pairs(q.queue) do q.queue[k] = nil end
+q.queueHead, q.queueTail, q.queueCount = 1, 1, 0
+q.questlog[9300] = nil
+q.updateQuestLog, q.updateQuestGivers = nil, nil
+env.pfDatabase.localized = savedLocalized
+env.pfQuestCompat.GetQuestLogTitle = savedQuestLogTitle
+print("  PASS: weak guess resolves through the event path but is never cached")
+
+--------------------------------------------------------------------------------
+-- Phase-0 refactor regression coverage (from the database.lua review).
+--------------------------------------------------------------------------------
+
+-- (1) GetRaceMaskByID: starter-faction accumulation. A quest with A and H
+--     starters must yield AH=255 (bit.bor accumulates), not just the last
+--     starter's faction (the old single-arg bit.bor overwrite bug).
+print("[TEST] GetRaceMaskByID: starter factions accumulate across U/O starters...")
+env.pfDB.quests.data[9100] = { min = 1 }
+env.pfDB.quests.loc[9100] = { T = "Race Mask Accumulate" }
+env.pfDB.units.data[10] = { fac = "A" }
+env.pfDB.units.data[11] = { fac = "H" }
+env.pfDB.objects.data[12] = { fac = "AH" }
+env.pfDB.quests.data[9100].start = { U = { 10, 11 }, O = { 12 } }
+local rm = env.pfDatabase:GetRaceMaskByID(9100, "quests")
+-- Client-agnostic: factionMap differs between classic (A=77,H=178,AH=255) and
+-- expansion (A=1101,H=690,AH=1791). Assert accumulation semantics, not a literal:
+-- the mask must be the OR of the A and H starter factions, i.e. >= each and == AH.
+local maskA = 1101  -- expansion A (mock client > 11200)
+local maskH = 690   -- expansion H
+assert(rm == env.bit.bor(maskA, maskH),
+  "A+H starters must accumulate to bit.bor(A,H)=" .. env.bit.bor(maskA, maskH) .. ", got " .. tostring(rm))
+assert(rm ~= maskA and rm ~= maskH, "accumulate must not collapse to a single starter's faction")
+print("  PASS: mixed-faction starters accumulate (bit.bor running mask)")
+
+-- (2) GetRaceMaskByID: non-quest entity faction from data[id].fac. The old
+--     code read data["fac"] (a top-level key that never exists on an id-keyed
+--     table), so units/objects returned 0 and the browser showed no A/H icon.
+print("[TEST] GetRaceMaskByID: non-quest entity reads data[id].fac...")
+env.pfDB.units.data[20] = { fac = "A" }
+local rmu = env.pfDatabase:GetRaceMaskByID(20, "units")
+assert(rmu ~= 0 and rmu == 1101, "unit fac=A must map to its expansion raceMask, got " .. tostring(rmu))
+env.pfDB.objects.data[21] = { fac = "H" }
+local rmo = env.pfDatabase:GetRaceMaskByID(21, "objects")
+assert(rmo ~= 0 and rmo == 690, "object fac=H must map to its expansion raceMask, got " .. tostring(rmo))
+print("  PASS: entity faction resolved via data[id].fac")
+
+-- (3) Levenshtein cache correctness: the same pair queried under different
+--     limits must not let an early-abort bound poison a later exact call.
+--     Exercise it through GetQuestIDs' same-title multi-quest scoring path,
+--     which calls lev() with limit=24 on objective/description text.
+print("[TEST] Levenshtein cache: varying limits return true distance...")
+env.pfQuest_questcache = {}
+env.pfDB.quests.loc[9200] = { T = "Dup Title Quest", O = "kitten objective text", D = "kitten description" }
+env.pfDB.quests.data[9200] = { lvl = 10, min = 1 }
+env.pfDB.quests.loc[9201] = { T = "Dup Title Quest", O = "sitting objective text", D = "sitting description" }
+env.pfDB.quests.data[9201] = { lvl = 10, min = 1 }
+env.pfDatabase:BuildNameIndex()
+env.GetQuestLogQuestText = function() return "sitting description", "sitting objective text" end
+env.pfQuestCompat.GetQuestLogTitle = function() return "Dup Title Quest", 10, nil, nil end
+-- First pass warms the lev cache under whatever limits the scorer uses.
+env.pfDatabase:GetQuestIDs(1)
+env.pfQuest_questcache = {}
+-- Second pass re-queries the same pairs; a poisoned cache would return a
+-- bound (e.g. 5) instead of the true distance (e.g. 3) and change the score.
+local r1 = env.pfDatabase:GetQuestIDs(1)
+assert(type(r1) == "table" and r1[1] ~= nil, "duplicate-title quest must resolve to a concrete id")
+-- The matching quest is 9201 (its text matches the log text exactly).
+assert(r1[1] == 9201, "duplicate-title resolution must pick the text-matching quest 9201, got " .. tostring(r1[1]))
+print("  PASS: lev cache returns true distance across varying limits")
+
+-- (4) ForEachItemSource: reference-loot ("R") sources must expand into their
+--     member units/objects. The split once left the refloot guard reading a bare
+--     global (always nil), silently skipping every refloot drop.
+print("[TEST] ForEachItemSource: refloot sources expand to member units...")
+env.pfDB.items.data[9300] = {}
+env.pfDB.refloot.data[30] = {}
+local it9300 = env.pfDB.items.data[9300]
+rawset(it9300, "U", {})
+rawset(it9300, "O", {})
+rawset(it9300, "R", { [30] = 50 })
+local rl30 = env.pfDB.refloot.data[30]
+rawset(rl30, "U", { [12] = true })
+rawset(rl30, "O", {})
+env.pfDatabase.Reload()
+local refloot_seen = {}
+local savedSearchMob = env.pfDatabase.SearchMobID
+local savedSearchObj = env.pfDatabase.SearchObjectID
+env.pfDatabase.SearchMobID = function(self, uid, meta, maps)
+  refloot_seen[#refloot_seen + 1] = { "U", uid, meta.droprate }
+  return maps
+end
+env.pfDatabase.SearchObjectID = function(self, oid, meta, maps)
+  refloot_seen[#refloot_seen + 1] = { "O", oid, meta.droprate }
+  return maps
+end
+env.pfDatabase:SearchItemID(9300, {}, {})
+env.pfDatabase.SearchMobID = savedSearchMob
+env.pfDatabase.SearchObjectID = savedSearchObj
+local refloot_hit = false
+for _, s in ipairs(refloot_seen) do
+  if s[1] == "U" and s[2] == 12 then refloot_hit = true end
+end
+assert(refloot_hit, "refloot member unit 12 must be visited (refloot expansion must work)")
+print("  PASS: refloot sources expand to member units")
+
+-- restore the quest-log text providers used by this block
+env.GetQuestLogQuestText = savedQuestText
+env.pfQuestCompat.GetQuestLogTitle = savedQuestLogTitle
+
+--------------------------------------------------------------------------------
+-- QuestFilter data-driven title/id hide filters (from the review refactor).
+-- Prove the table-driven filters match the original copy-pasted block behavior.
+--------------------------------------------------------------------------------
+print("[TEST] QuestFilter: data-driven hide filters match original semantics...")
+local function qf(id, title, cfg)
+  env.pfQuest_config = cfg or {}
+  env.pfDB.quests.data[id] = { lvl = 10, min = 1 }
+  env.pfDB.quests.loc[id] = { T = title }
+  env.pfDatabase:BuildNameIndex()
+  return env.pfDatabase:QuestFilter(id, 60, 1024, 32)
+end
+-- PvP: hides Warsong, but 'Alteraci Shilling' is rescued by the skip pattern.
+assert(qf(9301, "Warsong Gulch Supplies", { hidepvpquests = "1" }) == nil, "Warsong must hide under hidepvpquests")
+assert(qf(9302, "Alteraci Shilling", { hidepvpquests = "1" }) == true, "Alteraci Shilling must be rescued by skip")
+assert(qf(9303, "Warsong Gulch Supplies", {}) == true, "filter off: Warsong must pass")
+-- Commission
+assert(qf(9304, "Commission for Morgan", { hidecommission = "1" }) == nil, "Commission for must hide")
+-- Coin id-range (no title dependency)
+assert(qf(26140, "Anything", { hidecoinquests = "1" }) == nil, "coin id in range must hide")
+assert(qf(26200, "Anything", { hidecoinquests = "1" }) == true, "coin id out of range must pass")
+-- Donation
+assert(qf(9305, "A Donation of Wool", { hidedonationquests = "1" }) == nil, "Donation of Wool must hide")
+-- Chicken
+assert(qf(9306, "CLUCK!", { hidechickenquests = "1" }) == nil, "CLUCK! must hide")
+-- Felwood exact-title set
+assert(qf(9307, "Corrupted Windblossom", { hidefelwoodflowers = "1" }) == nil, "Corrupted Windblossom must hide")
+assert(qf(9308, "Corrupted Windblossoms Extra", { hidefelwoodflowers = "1" }) == true, "Felwood exact set must not substring-match")
+env.pfQuest_config = {}
+print("  PASS: data-driven QuestFilter hide filters match original behavior")
 
 print("[TEST] Quest log 'Show' button with tagged quest (e.g. Elite)...")
 load_file("quest.lua")
@@ -485,3 +670,23 @@ ibtn["U"]:GetScript("OnClick")()
 assert(searchedMulti == true, "Item U button click must read pfBrowser.selectState")
 env.pfDatabase.SearchItem = savedSearchItem
 print("  PASS: Browser stale favorite guards and selectState fix verified")
+
+--------------------------------------------------------------------------------
+-- Registry cardinality: one item feeding two quests must track both.
+-- Before the fix the second registration overwrote the first, so the first
+-- quest never got its DropQuestEntry on bag changes.
+print("[TEST] TrackQuestItemDependency keeps every quest sharing an item...")
+env.pfDatabase:TrackQuestItemDependency(42425, 100)
+env.pfDatabase:TrackQuestItemDependency(42425, 200)
+local set = env.pfDatabase.itemlist.registry[42425]
+assert(set and set[100] and set[200], "both quest ids must be registered for the shared item")
+-- A quest leaving the log prunes only itself; the other quest keeps tracking.
+env.pfQuest.questlog[100] = nil
+env.pfQuest.questlog[200] = { title = "Second" }
+-- drive the real bag-scan handler; a copied loop would stay green even if
+-- the OnUpdate wiring regressed (AGENTS.md: event-path tests)
+env.SetTime(env.GetTime() + 1) -- pass the scan deadline set by registration
+env.pfDatabase.itemlist:FireScript("OnUpdate")
+set = env.pfDatabase.itemlist.registry[42425]
+assert(set and not set[100] and set[200], "only the logged-out quest must be pruned")
+print("  PASS: shared-item registry tracks and prunes per quest")

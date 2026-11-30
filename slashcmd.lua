@@ -151,7 +151,7 @@ SlashCmdList["PFDB"] = function(input, editbox)
     -- show available lists
     if not list or list == "" then
       local available = nil
-      for list in pairs(pfDB["meta"]) do
+      for list in pairs(pfDatabase:GetMetaLists() or {}) do
         available = (available and available .. ", " or "") .. '"|cff33ffcc' .. list .. '|r"'
       end
 
@@ -166,7 +166,7 @@ SlashCmdList["PFDB"] = function(input, editbox)
 
     -- clean all tracking results
     if commandlist[2] == "clean" then
-      for list in pairs(pfDB["meta"]) do
+      for list in pairs(pfDatabase:GetMetaLists() or {}) do
         pfDatabase:TrackMeta(list, false)
       end
 
@@ -455,9 +455,10 @@ SlashCmdList["PFQUESTAPI"] = function(msg)
         return
     end
     print("|cff33ffccpf|cffffffffQuest:|r Checking pfQuest API...")
-    if pfDB and pfDB.quests and pfDB.quests.data and pfDB.quests.data[7] then
+    local q7 = pfDatabase:GetData("quests", 7)
+    if q7 then
         print("\nQuest ID 7 full structure:")
-        for k, v in pairs(pfDB.quests.data[7]) do
+        for k, v in pairs(q7) do
             if type(v) == "table" then
                 print("  [\"" .. tostring(k) .. "\"] = {")
                 for k2, v2 in pairs(v) do
@@ -470,10 +471,5 @@ SlashCmdList["PFQUESTAPI"] = function(msg)
         end
     end
 
-    print("\npfDB.quests keys:")
-    if pfDB and pfDB.quests then
-        for k, v in pairs(pfDB.quests) do
-            print("  " .. k .. " (" .. type(v) .. ")")
-        end
-    end
+    print("\nquests data loaded: " .. tostring(pfDatabase:GetDataTable("quests") ~= nil))
 end

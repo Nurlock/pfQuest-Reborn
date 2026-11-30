@@ -3,6 +3,7 @@ dist/
 *.tsv
 
 context/
+tmp/
 
 __pycache__/
 

@@ -13,9 +13,8 @@ local function dbg(msg)
   if debugMode then print(msg) end
 end
 
-local function GetDBLoc(category)
-    return pfDB and pfDB[category] and (pfDB[category]["loc"] or pfDB[category]["enUS"])
-end
+-- DB reads go through pfDatabase accessors (database.lua); feature code never
+-- touches pfDB directly.
 
 -- pfQuest_config defaults come from config.lua; nothing to init here.
 
@@ -45,10 +44,9 @@ end
 local function DeletePartyQuestNodes(questId, sender)
     local pfMap = _G.pfMap
     if not pfMap then return end
-    local pfDB = _G.pfDB
     local numQId = tonumber(questId)
-    local qData = pfDB and pfDB.quests and pfDB.quests.loc and (pfDB.quests.loc[questId] or (numQId and pfDB.quests.loc[numQId]))
-    local qTitle = qData and qData.T or (type(questId) == "string" and questId) or (questId and ("Quest " .. tostring(questId)))
+    local qTitle = pfDatabase:GetLocName("quests", questId) or (numQId and pfDatabase:GetLocName("quests", numQId))
+    qTitle = qTitle or (type(questId) == "string" and questId) or (questId and ("Quest " .. tostring(questId)))
     local nodeTitle = (qTitle and sender) and (qTitle .. " (" .. sender .. ")") or qTitle
 
     if pfMap.DeleteNode then
@@ -113,20 +111,17 @@ end
 -- single-quest path and the batch path so they can never disagree.
 local function ResolveQuestSpec(questId, questTitle)
     local numQId = tonumber(questId)
-    local pfDB = _G.pfDB
     local qTitle = questTitle
     local qId = numQId
     if not qTitle then
-        local qData = pfDB and pfDB.quests and pfDB.quests.loc and (pfDB.quests.loc[questId] or (numQId and pfDB.quests.loc[numQId]))
-        qTitle = qData and qData.T
+        qTitle = pfDatabase:GetLocName("quests", questId) or (numQId and pfDatabase:GetLocName("quests", numQId))
     end
     if not qTitle and type(questId) == "string" then qTitle = questId end
     if not qTitle and numQId then qTitle = "Quest " .. tostring(numQId) end
     if not qTitle then return nil end
-    if not qId and pfDB and pfDB.quests and pfDB.quests.loc and qTitle then
-        for id, data in pairs(pfDB.quests.loc) do
-            if data and data.T == qTitle then qId = tonumber(id) or id break end
-        end
+    if not qId and qTitle then
+        local firstId = next(pfDatabase:GetIDByName(qTitle, "quests") or {})
+        if firstId then qId = tonumber(firstId) or firstId end
     end
     return qTitle, qId, numQId
 end
@@ -229,6 +224,9 @@ end
 -- Per-sender throttle stamps, age-pruned at the end of CleanupPartyData.
 local lastInboundBySender = {}
 local lastSyncRequestBySender = {}
+-- Inbound burst queues per sender (declared here so CleanupPartyData below
+-- can prune departed senders; appended to by the dispatcher further down).
+local pendingInboundBySender = {}
 
 local function CleanupPartyData()
     local validPlayers = {}
@@ -296,6 +294,19 @@ local function CleanupPartyData()
                 return false
             end)
             if pruned then removed = true end
+        end
+    end
+
+    -- Queued inbound batches belong to departed senders too: same valid-player
+    -- rule as partyQuestData above, or one key accumulates per sender session.
+    for sender in pairs(pendingInboundBySender) do
+        if not IsInGroup() then
+            pendingInboundBySender[sender] = nil
+        else
+            local clean = string.match(sender, "^([^-]+)") or sender
+            if not validPlayers[sender] and not validPlayers[clean] then
+                pendingInboundBySender[sender] = nil
+            end
         end
     end
 
@@ -419,22 +430,14 @@ end
 
 local function RebuildQuestMappings()
     if debugMode then
-        dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Checking pfDB...")
-        dbg("  pfDB exists: " .. tostring(pfDB ~= nil))
-        if pfDB then
-            dbg("  pfDB type: " .. type(pfDB))
-            dbg("  pfDB.quests exists: " .. tostring(pfDB.quests ~= nil))
-            if pfDB.quests then
-                dbg("  pfDB.quests.data exists: " .. tostring(pfDB.quests.data ~= nil))
-            end
-        end
+        dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - quests DB loaded: " .. tostring(pfDatabase:GetDataTable("quests") ~= nil))
         dbg("  pfQuestCompat exists: " .. tostring(pfQuestCompat ~= nil))
         dbg("  pfMap exists: " .. tostring(pfMap ~= nil))
     end
 
-    if not pfDB or not pfDB["quests"] or not pfDB["quests"]["data"] then
+    if not pfDatabase:GetDataTable("quests") then
         mappedQuestSet = {} -- failed load must not pose as a completed mapping pass
-                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - pfDB not available")
+                    dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - quests DB not available")
         return
     end
 
@@ -450,7 +453,7 @@ local function RebuildQuestMappings()
         end
     end
 
-    local questsLoc = GetDBLoc("quests")
+    local questsLoc = pfDatabase:GetLocTable("quests")
     if not questsLoc then
         mappedQuestSet = {} -- same: no titles were actually mapped
                     dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - No enUS localization table found")
@@ -463,7 +466,7 @@ local function RebuildQuestMappings()
     end
 
     local function MapSingleQuest(questId, questTitle, activeObjs)
-        local questsData = pfDB["quests"]["data"]
+        local questsData = pfDatabase:GetDataTable("quests")
         local questData = questsData[questId] or (tonumber(questId) and questsData[tonumber(questId)]) or questsData[tostring(questId)]
         local resolvedId = tonumber(questId) or questId
         dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Matching quest: " .. questTitle .. " (ID: " .. tostring(resolvedId) .. ")")
@@ -472,7 +475,7 @@ local function RebuildQuestMappings()
             dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Quest has obj table")
 
             if questData["obj"]["U"] then
-                local unitLoc = GetDBLoc("units")
+                local unitLoc = pfDatabase:GetLocTable("units")
                 for _, unitId in pairs(questData["obj"]["U"]) do
                     dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Found unit objective: Unit ID " .. tostring(unitId))
 
@@ -496,9 +499,9 @@ local function RebuildQuestMappings()
             end
 
             if questData["obj"]["I"] then
-                local itemLoc = GetDBLoc("items")
-                local unitLoc = GetDBLoc("units")
-                local objectLoc = GetDBLoc("objects")
+                local itemLoc = pfDatabase:GetLocTable("items")
+                local unitLoc = pfDatabase:GetLocTable("units")
+                local objectLoc = pfDatabase:GetLocTable("objects")
                 for _, itemId in pairs(questData["obj"]["I"]) do
                     dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Found item objective: Item ID " .. tostring(itemId))
 
@@ -507,8 +510,8 @@ local function RebuildQuestMappings()
                         dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Item name: " .. itemName)
                     end
 
-                    if pfDB["items"] and pfDB["items"]["data"] and pfDB["items"]["data"][itemId] then
-                        local itemData = pfDB["items"]["data"][itemId]
+                    local itemData = pfDatabase:GetData("items", itemId)
+                    if itemData then
 
                         if itemData["U"] then
                             for unitId, dropRate in pairs(itemData["U"]) do
@@ -546,7 +549,7 @@ local function RebuildQuestMappings()
             end
 
             if questData["obj"]["O"] then
-                local objectLoc = GetDBLoc("objects")
+                local objectLoc = pfDatabase:GetLocTable("objects")
                 for _, objectId in pairs(questData["obj"]["O"]) do
                     dbg("|cff33ffccpf|cffffffffQuest:|r REBUILD - Found object objective: Object ID " .. tostring(objectId))
 
@@ -566,7 +569,7 @@ local function RebuildQuestMappings()
         end
     end
 
-    local questsData = pfDB["quests"]["data"]
+    local questsData = pfDatabase:GetDataTable("quests")
     local unresolved = {}
     for questTitle, objectives in pairs(activeQuests) do
         local qid = objectives.questId
@@ -681,9 +684,7 @@ local function BroadcastQuestRemove(questId, questTitle)
     if not IsInGroup() or not IsSyncEnabled() then return end
     local title = questTitle
     local qid = tonumber(questId)
-    if not title and qid and GetDBLoc("quests") and GetDBLoc("quests")[qid] then
-        title = GetDBLoc("quests")[qid]["T"]
-    end
+    if not title and qid then title = pfDatabase:GetLocName("quests", qid) end
     if not qid and title then
         qid = FindMappedQuestId(title)
     end
@@ -1111,8 +1112,8 @@ local function ProcessQuestData(sender, message)
                 else
                 local questTitle = nil
                 local objectiveText = nil
-                if GetDBLoc("quests") and GetDBLoc("quests")[questId] then
-                    questTitle = GetDBLoc("quests")[questId]["T"]
+                questTitle = pfDatabase:GetLocName("quests", questId)
+                if questTitle then
 
                     local cached = logObjectives[questTitle]
                     if cached then
@@ -1135,71 +1136,49 @@ local function ProcessQuestData(sender, message)
                     if not objectiveText then
                         -- Fall back to the resolved target name (unit/object) so
                         -- tooltips stay meaningful for quests we don't share.
-                        -- targetName is nil here (V1 carries ids, not names);
-                        -- resolve it the same way the U/O branches do below.
-                        local fallbackName = nil
-                        if targetType == "U" and GetDBLoc("units") then
-                            fallbackName = GetDBLoc("units")[targetId]
-                        elseif targetType == "O" and GetDBLoc("objects") then
-                            fallbackName = GetDBLoc("objects")[targetId]
-                        end
-                        objectiveText = fallbackName or "Quest Objective"
+                        -- resolve it the same way the branch below does.
+                        local fallbackDb = targetType == "U" and "units" or (targetType == "O" and "objects")
+                        objectiveText = (fallbackDb and pfDatabase:GetLocName(fallbackDb, targetId)) or "Quest Objective"
                     end
                 end
 
                 if questTitle then touchedQuests[questId] = questTitle end
 
                 if targetType == "I" then
-                    if pfDB and pfDB["items"] and pfDB["items"]["data"] and pfDB["items"]["data"][targetId] then
-                        local itemData = pfDB["items"]["data"][targetId]
+                    local itemData = pfDatabase:GetData("items", targetId)
+                    if itemData then
 
                                                     dbg("|cff33ffccpf|cffffffffQuest:|r   Expanding item quest - Item ID: " .. targetId)
 
-                        if itemData["U"] then
-                            local npcCount = 0
-                            for unitId, dropRate in pairs(itemData["U"]) do
-                                if GetDBLoc("units") and GetDBLoc("units")[unitId] then
-                                    StorePartyObjective(sender, GetDBLoc("units")[unitId], questId, questTitle, objectiveText, current, total)
-                                    npcCount = npcCount + 1
+                        -- one walk over both drop tables; only the name table differs
+                        for _, kind in ipairs({ "U", "O" }) do
+                            if itemData[kind] then
+                                local names = pfDatabase:GetLocTable(kind == "U" and "units" or "objects")
+                                local npcCount = 0
+                                for sourceId in pairs(itemData[kind]) do
+                                    local sourceName = names and names[sourceId]
+                                    if sourceName then
+                                        StorePartyObjective(sender, sourceName, questId, questTitle, objectiveText, current, total)
+                                        npcCount = npcCount + 1
+                                    end
                                 end
-                            end
-
-                                                            dbg("|cff33ffccpf|cffffffffQuest:|r   Expanded to " .. npcCount .. " NPCs for item " .. targetId)
-                        end
-
-                        if itemData["O"] then
-                            for objectId, dropRate in pairs(itemData["O"]) do
-                                if GetDBLoc("objects") and GetDBLoc("objects")[objectId] then
-                                    StorePartyObjective(sender, GetDBLoc("objects")[objectId], questId, questTitle, objectiveText, current, total)
+                                if kind == "U" then
+                                    dbg("|cff33ffccpf|cffffffffQuest:|r   Expanded to " .. npcCount .. " NPCs for item " .. targetId)
                                 end
                             end
                         end
                     else
                                                     dbg("|cff33ffccpf|cffffffffQuest:|r   Failed to expand item quest - Item ID " .. targetId .. " not found in database")
                     end
-                elseif targetType == "U" then
-                    local targetName = nil
-                    if GetDBLoc("units") then
-                        targetName = GetDBLoc("units")[targetId]
-                    end
-
+                elseif targetType == "U" or targetType == "O" then
+                    -- one resolve-and-store path for units and objects; a fix here
+                    -- can never miss one side
+                    local targetName = pfDatabase:GetLocName(targetType == "U" and "units" or "objects", targetId)
                     if targetName and questTitle then
-                                                    dbg("|cff33ffccpf|cffffffffQuest:|r   Parsed: U" .. targetId .. "Q" .. questId .. " -> " .. targetName .. ": " .. questTitle .. " (" .. current .. "/" .. total .. ")")
+                        dbg("|cff33ffccpf|cffffffffQuest:|r   Parsed: " .. targetType .. targetId .. "Q" .. questId .. " -> " .. targetName .. ": " .. questTitle .. " (" .. current .. "/" .. total .. ")")
                         StorePartyObjective(sender, targetName, questId, questTitle, objectiveText, current, total)
                     else
-                                                    dbg("|cff33ffccpf|cffffffffQuest:|r   Failed to resolve: U" .. targetId .. "Q" .. questId)
-                    end
-                elseif targetType == "O" then
-                    local targetName = nil
-                    if GetDBLoc("objects") then
-                        targetName = GetDBLoc("objects")[targetId]
-                    end
-
-                    if targetName and questTitle then
-                                                    dbg("|cff33ffccpf|cffffffffQuest:|r   Parsed: O" .. targetId .. "Q" .. questId .. " -> " .. targetName .. ": " .. questTitle .. " (" .. current .. "/" .. total .. ")")
-                        StorePartyObjective(sender, targetName, questId, questTitle, objectiveText, current, total)
-                    else
-                                                    dbg("|cff33ffccpf|cffffffffQuest:|r   Failed to resolve: O" .. targetId .. "Q" .. questId)
+                        dbg("|cff33ffccpf|cffffffffQuest:|r   Failed to resolve: " .. targetType .. targetId .. "Q" .. questId)
                     end
                 end
                 end
@@ -1255,7 +1234,6 @@ eventFrame:RegisterEvent("QUEST_LOG_UPDATE")
 -- Normal traffic (even full-sync multi-batch) stays far below this.
 local MAX_QUEUED_BATCHES = 16
 
-local pendingInboundBySender = {}
 local INBOUND_THROTTLE_SECS = 1
 
 -- Pull-request cooldown per sender: a reloaded peer asks once, but a

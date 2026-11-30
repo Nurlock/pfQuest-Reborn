@@ -35,9 +35,9 @@ local function GetObjectiveQuestInfo(objectiveName)
               end
               if not matchedItemId then
                 local questId = link and tonumber(string.match(link, "quest:(%d+)"))
-                if questId and pfDB and pfDB["quests"] and pfDB["quests"]["data"] then
-                  local qData = pfDB["quests"]["data"][questId]
-                  if qData and qData["obj"] and qData["obj"]["I"] then
+                local qData = pfDatabase:GetData("quests", questId)
+                if qData then
+                  if qData["obj"] and qData["obj"]["I"] then
                     for _, itemId in pairs(qData["obj"]["I"]) do
                       local iname = GetItemInfo(itemId)
                       if iname and string.find(lowerTarget, string.lower(iname), 1, true) then
@@ -152,17 +152,10 @@ pfQuestAnnounce.AnnounceQuest = function(questId, title, isTurnIn)
     return
   end
   local channel = "PARTY" -- never RAID: one subgroup's chat, no 40-client storm
-  local qTitle = title
   local numericId = tonumber(questId) or 0
-  local level = 0
-  if pfDB and pfDB.quests then
-    if pfDB.quests.loc and pfDB.quests.loc[numericId] then
-      qTitle = pfDB.quests.loc[numericId].T
-    end
-    if pfDB.quests.data and pfDB.quests.data[numericId] then
-      level = pfDB.quests.data[numericId].lvl or 0
-    end
-  end
+  local qTitle = title or pfDatabase:GetLocName("quests", numericId)
+  local qDat = pfDatabase:GetData("quests", numericId)
+  local level = (qDat and qDat.lvl) or 0
   if not qTitle and pfQuest and pfQuest.questlog and pfQuest.questlog[questId] then
     qTitle = pfQuest.questlog[questId].title
   end

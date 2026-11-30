@@ -68,8 +68,8 @@ local function BuildDropsForUnit(unitid)
   local cached = unitDropsCache[unitid]
   if cached then return cached end
 
-  local items = pfDB and pfDB["items"] and pfDB["items"]["data"]
-  local refloot = pfDB and pfDB["refloot"] and pfDB["refloot"]["data"]
+  local items = pfDatabase:GetDataTable("items")
+  local refloot = pfDatabase:GetDataTable("refloot")
   local list = {}
   local uidStr = tostring(unitid)
   local uidPrefix = uidStr .. ":"
@@ -121,7 +121,7 @@ local function BuildQuestStarterIndex()
   if questStarterIndexBuilt then return end
   questStarterIndexBuilt = true
 
-  local quests = pfDB and pfDB["quests"] and pfDB["quests"]["data"]
+  local quests = pfDatabase:GetDataTable("quests")
   if quests then
     for _, quest in pairs(quests) do
       if quest["start"] and quest["start"]["I"] then
@@ -271,8 +271,7 @@ local function GetButton(index)
     local linkOk = name and pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. button.itemid .. (pfQuestCompat and pfQuestCompat.itemsuffix or ""))
 
     if not linkOk then
-      local itemLoc = pfDB and pfDB["items"] and (pfDB["items"]["loc"] or pfDB["items"]["enUS"])
-      local localName = itemLoc and itemLoc[button.itemid]
+      local localName = pfDatabase:GetLocName("items", button.itemid)
       GameTooltip:SetText(name or ((localName and localName ~= "") and localName or ("Item #" .. button.itemid)), 1, 1, 1)
       if not name then
         GameTooltip:AddLine("Item data unavailable", 0.6, 0.6, 0.6)
@@ -349,7 +348,7 @@ function pfQuestLoot.AppendTooltipLines(tooltip, unitid)
   local lines = pfQuestLoot.GetTooltipLines(unitid, maxLines)
   if not next(lines) then return false end
   for _, l in ipairs(lines) do
-    local name = (pfDB.items.loc and pfDB.items.loc[l.item]) or ("Item:" .. l.item)
+    local name = pfDatabase:GetLocName("items", l.item) or ("Item:" .. l.item)
     local r, g, b = 1, 1, 0
     if pfMap and pfMap.tooltip and pfMap.tooltip.GetColor then
       r, g, b = pfMap.tooltip:GetColor(tonumber(l.chance) or 0, 100)
@@ -432,11 +431,10 @@ function pfQuestLoot.ShowPinned(nodeFrame)
     return
   end
 
-  local unitData = pfDB and pfDB["units"] and pfDB["units"]["data"] and pfDB["units"]["data"][unitid]
+  local unitData = pfDatabase:GetData("units", unitid)
   if not unitData or not unitData["rnk"] then return end
 
-  local unitLoc = pfDB and pfDB["units"] and (pfDB["units"]["loc"] or pfDB["units"]["enUS"])
-  local mobName = (nodeFrame.spawn or (unitLoc and unitLoc[unitid]) or UNKNOWN)
+  local mobName = (nodeFrame.spawn or pfDatabase:GetLocName("units", unitid) or UNKNOWN)
 
   local headerLines = {
     "|cff4dffcc" .. mobName .. "|r",

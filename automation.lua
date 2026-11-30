@@ -57,7 +57,7 @@ pfQuestAutomation.OnEvent = function(self, event, ...)
   elseif event == "QUEST_DETAIL" then
     local title = GetTitleText and GetTitleText()
     local ids = title and pfDatabase.nameIndex["quests"] and pfDatabase.nameIndex["quests"][title]
-    local qdata = ids and ids[1] and pfDB.quests.data[ids[1]]
+    local qdata = ids and ids[1] and pfDatabase:GetData("quests", ids[1])
     local c = qdata and qdata.lvl and pfQuestCompat.GetDifficultyColor(qdata.lvl)
     if not SkipLowLevelQuest(c and c.r == c.g and c.g == c.b) and AcceptQuest then AcceptQuest() end
 

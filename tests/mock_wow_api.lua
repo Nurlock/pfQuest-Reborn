@@ -29,6 +29,23 @@ function M.create_env()
       return result
     end
   end
+  if not bit.bor then
+    bit.bor = function(a, b)
+      a = a or 0
+      b = b or 0
+      local result = 0
+      local bitval = 1
+      while a > 0 or b > 0 do
+        if a % 2 == 1 or b % 2 == 1 then
+          result = result + bitval
+        end
+        bitval = bitval * 2
+        a = math.floor(a / 2)
+        b = math.floor(b / 2)
+      end
+      return result
+    end
+  end
   env.bit = bit
 
   -- Standard WoW globals
@@ -312,6 +329,10 @@ function M.create_env()
   env.SelectQuestLogEntry = function(index) end
   env.GetQuestLogQuestText = function() return "Description", "Objectives text" end
 
+  -- empty bags/equipment by default: the itemlist bag scan finds nothing
+  env.GetContainerNumSlots = function() return 0 end
+  env.GetInventoryItemLink = function() return nil end
+
   env.SendAddonMessage = function(prefix, msg, channel, target)
     env.sentAddonMessages = env.sentAddonMessages or {}
     table.insert(env.sentAddonMessages, { prefix = prefix, msg = msg, channel = channel, target = target })
@@ -327,6 +348,19 @@ function M.create_env()
   env.GetSkillLineInfo = function(index) return nil end
 
   return env
+end
+
+-- DB door stub backed by env.pfDB, for suites loading feature files without
+-- database.lua. Real database.lua overrides these when it loads later.
+function M.db_door(env)
+  local pdb = env.pfDatabase or {}
+  env.pfDatabase = pdb
+  if pdb.GetLocTable then return pdb end
+  function pdb:GetDataTable(db) local t = env.pfDB and env.pfDB[db] return t and t.data end
+  function pdb:GetLocTable(db) local t = env.pfDB and env.pfDB[db] return t and (t.loc or t.enUS) end
+  function pdb:GetData(db, id) local d = self:GetDataTable(db) return d and d[id] end
+  function pdb:GetLocName(db, id) local l = self:GetLocTable(db) local e = l and l[id] if type(e) == "table" then return e.T end return e end
+  return pdb
 end
 
 return M

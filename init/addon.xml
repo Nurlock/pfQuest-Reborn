@@ -4,7 +4,15 @@
   <Include file="..\theme.lua" />
   <Include file="..\config.lua" />
   <Include file="..\slashcmd.lua" />
+  <!-- database-* load order is load-bearing: util and codec must load first
+       (the others read pfDatabase._util / pfDatabase._codec at load time). -->
+  <Include file="..\database-util.lua" />
+  <Include file="..\database-codec.lua" />
   <Include file="..\database.lua" />
+  <Include file="..\database-search.lua" />
+  <Include file="..\database-quest.lua" />
+  <Include file="..\database-identity.lua" />
+  <Include file="..\database-server.lua" />
   <Include file="..\icons.lua" />
   <Include file="..\map.lua" />
   <Include file="..\quest.lua" />

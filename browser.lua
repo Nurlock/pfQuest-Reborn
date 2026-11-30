@@ -25,11 +25,12 @@ local function clear_tooltip_maps()
   end
 end
 
--- add database shortcuts
-local items = pfDB["items"]["data"]
-local units = pfDB["units"]["data"]
-local objects = pfDB["objects"]["data"]
-local refloot = pfDB["refloot"] and pfDB["refloot"]["data"] or {}
+-- DB door: tables live in database-*.lua; read them through pfDatabase.
+-- Lazy calls (not file-top caches) so load order can never serve stale tables.
+local function dbItems(id) return pfDatabase:GetData("items", id) end
+local function dbUnits(id) return pfDatabase:GetData("units", id) end
+local function dbObjects(id) return pfDatabase:GetData("objects", id) end
+local function dbRefloot(id) return pfDatabase:GetData("refloot", id) end
 
 
 local function ShowTooltip()
@@ -81,7 +82,7 @@ local function ResultButtonEnter()
     GameTooltip:SetOwner(this, "ANCHOR_LEFT", -10, -5)
     GameTooltip:SetText(name, 0.3, 1, 0.8)
     if this.btype == "units" then
-      local unitData = units[id]
+      local unitData = dbUnits(id)
 
       if unitData and unitData.lvl then
         GameTooltip:AddLine(" ")
@@ -119,8 +120,9 @@ local function ResultButtonEnter()
       GameTooltip:AddDoubleLine("Horde", reactionStringH, 1, 1, 1, 0, 0, 0)
     end
     GameTooltip:AddLine("\n" .. "Location", 1, 1, 0.8)
-    if pfDB[this.btype]["data"][id] and pfDB[this.btype]["data"][id]["coords"] then
-      for _, data in pairs(pfDB[this.btype]["data"][id]["coords"]) do
+    local entryData = pfDatabase:GetData(this.btype, id)
+    if entryData and entryData["coords"] then
+      for _, data in pairs(entryData["coords"]) do
         maps[data[3]] = maps[data[3]] or { count = 0 }
         maps[data[3]].count = maps[data[3]].count + 1
       end
@@ -188,7 +190,7 @@ local function ResultButtonClick()
     end
   elseif this.btype == "units" then
     if IsAltKeyDown() and this.id and pfQuestLoot and pfQuestLoot.ShowPinned then
-      local unitData = pfDB and pfDB["units"] and pfDB["units"]["data"] and pfDB["units"]["data"][this.id]
+      local unitData = pfDatabase:GetData("units", this.id)
       if unitData and unitData["rnk"] then
         pfQuestLoot.ShowPinned(this)
         return
@@ -259,42 +261,46 @@ local function ResultButtonEnterSpecial()
   local id = this:GetParent().id
   local count = 0
   local skip = false
+  local item = dbItems(id)
 
   GameTooltip:SetOwner(pfBrowser, "ANCHOR_CURSOR")
 
   -- unit
   if this.buttonType == "U" then
-    if items[id] and items[id]["U"] then
+    if item and item["U"] then
       GameTooltip:SetText("Looted from", 0.3, 1, 0.8)
-      for unitID in pairs(items[id]["U"]) do
+      for unitID in pairs(item["U"]) do
         count = count + 1
         if count > tooltip_limit then
           skip = true
         end
-        if units[unitID] and not skip then
-          local name = pfDB.units.loc[unitID]
+        local unit = dbUnits(unitID)
+        if unit and not skip then
+          local name = pfDatabase:GetLocName("units", unitID)
           local zone = nil
-          if units[unitID].coords and units[unitID].coords[1] then
-            zone = units[unitID].coords[1][3]
+          if unit.coords and unit.coords[1] then
+            zone = unit.coords[1][3]
           end
           GameTooltip:AddDoubleLine(name, (zone and pfMap:GetMapNameByID(zone) or UNKNOWN), 1, 1, 1, 0.5, 0.5, 0.5)
         end
       end
 
       -- reference tables
-      if items[id]["R"] then
-        for ref in pairs(items[id]["R"]) do
-          if refloot[ref] and refloot[ref]["U"] then
-            for unit in pairs(refloot[ref]["U"]) do
+      if item["R"] then
+        for ref in pairs(item["R"]) do
+          local refData = dbRefloot(ref)
+          if refData and refData["U"] then
+            for unitId in pairs(refData["U"]) do
               count = count + 1
               if count > tooltip_limit then
                 skip = true
               end
-              if units[unit] and not skip then
-                local name = pfDB.units.loc[unit]
+              local unitData = dbUnits(unitId)
+              if unitData and not skip then
+                local name = pfDatabase:GetLocName("units", unitId)
                 local zone = nil
-                if units[unit].coords and units[unit].coords[1] then
-                  zone = units[unit].coords[1][3]
+                if unitData.coords and unitData.coords[1] then
+                  zone = unitData.coords[1][3]
                 end
                 GameTooltip:AddDoubleLine(
                   name,
@@ -315,37 +321,40 @@ local function ResultButtonEnterSpecial()
 
   -- object
   elseif this.buttonType == "O" then
-    if items[id] and items[id]["O"] then
+    if item and item["O"] then
       GameTooltip:SetText("Looted from", 0.3, 1, 0.8)
-      for objectID in pairs(items[id]["O"]) do
+      for objectID in pairs(item["O"]) do
         count = count + 1
         if count > tooltip_limit then
           skip = true
         end
-        if objects[objectID] and not skip then
-          local name = pfDB.objects.loc[objectID] or objectID
+        local object = dbObjects(objectID)
+        if object and not skip then
+          local name = pfDatabase:GetLocName("objects", objectID) or objectID
           local zone = nil
-          if objects[objectID].coords and objects[objectID].coords[1] then
-            zone = objects[objectID].coords[1][3]
+          if object.coords and object.coords[1] then
+            zone = object.coords[1][3]
           end
           GameTooltip:AddDoubleLine(name, (zone and pfMap:GetMapNameByID(zone) or UNKNOWN), 1, 1, 1, 0.5, 0.5, 0.5)
         end
       end
 
       -- reference tables
-      if items[id]["R"] then
-        for ref in pairs(items[id]["R"]) do
-          if refloot[ref] and refloot[ref]["O"] then
-            for unit in pairs(refloot[ref]["O"]) do
+      if item["R"] then
+        for ref in pairs(item["R"]) do
+          local refData = dbRefloot(ref)
+          if refData and refData["O"] then
+            for objectId in pairs(refData["O"]) do
               count = count + 1
               if count > tooltip_limit then
                 skip = true
               end
-              if objects[unit] and not skip then
-                local name = pfDB.objects.loc[unit]
+              local object = dbObjects(objectId)
+              if object and not skip then
+                local name = pfDatabase:GetLocName("objects", objectId)
                 local zone = nil
-                if objects[unit].coords and objects[unit].coords[1] then
-                  zone = objects[unit].coords[1][3]
+                if object.coords and object.coords[1] then
+                  zone = object.coords[1][3]
                 end
                 GameTooltip:AddDoubleLine(
                   name,
@@ -366,19 +375,20 @@ local function ResultButtonEnterSpecial()
 
   -- vendor
   elseif this.buttonType == "V" then
-    if items[id] and items[id]["V"] then
+    if item and item["V"] then
       GameTooltip:SetText("Sold by", 0.3, 1, 0.8)
-      for unitID, sellcount in pairs(items[id]["V"]) do
+      for unitID, sellcount in pairs(item["V"]) do
         count = count + 1
         if count > tooltip_limit then
           skip = true
         end
-        if units[unitID] and not skip then
-          local name = pfDB.units.loc[unitID]
+        local unit = dbUnits(unitID)
+        if unit and not skip then
+          local name = pfDatabase:GetLocName("units", unitID)
           if sellcount ~= 0 then
             name = name .. " (" .. sellcount .. ")"
           end
-          local zone = units[unitID].coords and units[unitID].coords[1] and units[unitID].coords[1][3]
+          local zone = unit.coords and unit.coords[1] and unit.coords[1][3]
           GameTooltip:AddDoubleLine(name, (zone and pfMap:GetMapNameByID(zone) or UNKNOWN), 1, 1, 1, 0.5, 0.5, 0.5)
         end
       end
@@ -436,24 +446,25 @@ local function ResultButtonReload(self)
 
   -- actions by search type
   if self.btype == "quests" then
-    local qLoc = pfDB[self.btype] and pfDB[self.btype]["loc"] and pfDB[self.btype]["loc"][self.id]
-    self.name = (qLoc and qLoc["T"]) or self.name or UNKNOWN
+    self.name = pfDatabase:GetLocName("quests", self.id) or self.name or UNKNOWN
     self.text:SetText("|cffffcc00|Hquest:0:0:0:0|h[" .. self.name .. "]|h|r")
   elseif self.btype == "units" or self.btype == "objects" then
-    local level = pfDB[self.btype]["data"][self.id] and pfDB[self.btype]["data"][self.id]["lvl"] or ""
+    local entryData = pfDatabase:GetData(self.btype, self.id)
+    local level = entryData and entryData["lvl"] or ""
     if level ~= "" then
       level = " (" .. level .. ")"
     end
     self.text:SetText(self.name .. "|cffaaaaaa" .. level)
 
-    if pfDB[self.btype]["data"][self.id] and pfDB[self.btype]["data"][self.id]["coords"] then
+    if entryData and entryData["coords"] then
       self.text:SetTextColor(1, 1, 1)
     else
       self.text:SetTextColor(0.5, 0.5, 0.5)
     end
   elseif self.btype == "items" then
+    local item = dbItems(self.id)
     for _, key in ipairs(ITEM_SOURCE_KEYS) do
-      if items[self.id] and items[self.id][key] then
+      if item and item[key] then
         self[key]:Show()
       else
         self[key]:Hide()

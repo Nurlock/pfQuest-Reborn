@@ -65,9 +65,12 @@ local mainmap_base_effective_scale = nil
 mainmap_inversescale = 1.0
 
 local rgbcache = setmetatable({}, { __mode = "kv" })
-local minimap_sizes = pfDB["minimap"]
+-- DB door when database.lua is loaded (always, in game); raw pfDB only when it
+-- is not (unit tests load this file standalone).
+local minimap_sizes = (pfDatabase and pfDatabase.GetMinimapSizes and pfDatabase:GetMinimapSizes())
+  or (pfDB and pfDB.minimap)
 
--- Memo cache for GetMapIDByName: invalidated when pfDB["zones"]["loc"] changes
+-- Memo cache for GetMapIDByName: invalidated when the zones loc table changes
 local mapIDCache = {}
 local mapIDCacheRev = nil
 
@@ -586,7 +589,8 @@ function pfMap:ShowTooltip(meta, tooltip)
       end
 
       if not catchFallback and meta["texture"] and meta["qlvl"] then
-        local texts = meta["questid"] and pfDB["quests"]["loc"][meta["questid"]] or nil
+        local questLocs = pfDatabase:GetLocTable("quests")
+        local texts = meta["questid"] and questLocs and questLocs[meta["questid"]] or nil
 
         if texts and texts["O"] and texts["O"] ~= "" then
           tooltip:AddLine(pfDatabase:FormatQuestText(texts["O"]), 1, 1, 0.9, true)
@@ -640,21 +644,22 @@ end
 
 function pfMap:GetMapNameByID(id)
   id = tonumber(id)
-  return pfDB["zones"]["loc"][id] or nil
+  return pfDatabase:GetLocName("zones", id)
 end
 
 function pfMap:GetMapIDByName(search)
   if not search then return nil end
-  if not pfDB or not pfDB["zones"] or not pfDB["zones"]["loc"] then return nil end
-  if mapIDCacheRev ~= pfDB["zones"]["loc"] then
+  local zonesLoc = pfDatabase:GetLocTable("zones")
+  if not zonesLoc then return nil end
+  if mapIDCacheRev ~= zonesLoc then
     mapIDCache = {}
-    mapIDCacheRev = pfDB["zones"]["loc"]
+    mapIDCacheRev = zonesLoc
   end
   local cached = mapIDCache[search]
   if cached ~= nil then
     return cached or nil
   end
-  for id, name in pairs(pfDB["zones"]["loc"]) do
+  for id, name in pairs(zonesLoc) do
     if name == search then
       mapIDCache[search] = id
       return id
@@ -685,7 +690,7 @@ function pfMap:ShowMapID(map)
 end
 
 function pfMap:SetMapByID(id)
-  local search = pfDB["zones"]["loc"][id]
+  local search = pfDatabase:GetLocName("zones", id)
 
   for cid, cname in pairs({ GetMapContinents() }) do
     for mid, mname in pairs({ GetMapZones(cid) }) do
@@ -1296,8 +1301,7 @@ end
 
 function pfMap:NodeClick()
   if IsAltKeyDown() and this.spawnid and pfQuestLoot and pfQuestLoot.ShowPinned then
-    local unitData = pfDB and pfDB["units"] and pfDB["units"]["data"] and pfDB["units"]["data"][this.spawnid]
-    if unitData and unitData["rnk"] then
+    if pfDatabase:IsRankedUnit(this.spawnid) then
       pfQuestLoot.ShowPinned(this)
       return
     end
@@ -1393,7 +1397,7 @@ function pfMap:NodeEnter()
   )
   tooltip:AddDoubleLine("Level" .. ":", (this.level or UNKNOWN), 0.8, 0.8, 0.8, 1, 1, 1)
   if this.spawnid then
-    local unitData = pfDB and pfDB["units"] and pfDB["units"]["data"] and pfDB["units"]["data"][this.spawnid]
+    local unitData = pfDatabase:GetData("units", this.spawnid)
     if unitData and unitData.rnk then
       local rankText = nil
       if unitData.rnk == 1 then rankText = "Elite" or "Elite"
