@@ -46,6 +46,14 @@ jobs:
         run: |
           lua5.1 tests/run_all_tests.lua
 
+      - name: Lint for globals and errors (warnings do not fail)
+        run: |
+          sudo apt-get install -y --no-install-recommends luacheck
+          out=$(luacheck . --config .luacheckrc --no-color 2>&1) || true
+          echo "$out" | tail -n 3
+          errors=$(echo "$out" | grep -o '[0-9][0-9]* errors' | grep -o '[0-9][0-9]*')
+          if [ "$errors" != "0" ]; then echo "luacheck reports $errors error(s)"; exit 1; fi
+
       - name: Resolve version (CI-computed, not human-picked)
         id: ver
         run: |
