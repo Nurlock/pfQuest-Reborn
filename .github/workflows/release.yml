@@ -134,6 +134,10 @@ jobs:
               cp -r "$f" "$mod/"
             done
             cp dist/pfQuest-Reborn/init/addon.xml "$mod/init/addon.xml"
+            # The LoD exporter emits no db/init.lua (pfDB skeleton) and the main
+            # addon relied on its own copy; a standalone flavor needs both.
+            cp dist/pfQuest-Reborn/db/init.lua "$mod/db/init.lua"
+            sed -i '1a \  <Include file="..\\db\\init.lua" />' "$mod/init/data.xml"
             # Standalone toc from the (already version-stamped) main toc.
             # The LoD-exported toc is overwritten: no Dependencies/LoadOnDemand.
             maintoc="$(echo dist/pfQuest-Reborn/*.toc)"

@@ -18,6 +18,7 @@ local suites = {
   "tests/test_quest_types_coverage.lua",
   "tests/test_load_order.lua",
   "tests/test_questid_memo.lua",
+  "tests/test_flavor_standalone.lua",
 }
 
 local repoRoot = nil
