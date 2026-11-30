@@ -439,6 +439,11 @@ function pfDatabase:BuildNameIndex()
   for id in pairs(self.lastQuestGiversSet) do
     self.lastQuestGiversSet[id] = nil
   end
+
+  -- quest resolvability just changed (locale data arriving): drop the
+  -- GetQuestIDs session memo so unknown/weak slots re-resolve. Guarded:
+  -- this also runs at load, before database-server.lua defines the flusher.
+  if self.FlushQuestIDMemo then self:FlushQuestIDMemo() end
 end
 
 -- BuildStaticRejectSet

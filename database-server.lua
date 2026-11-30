@@ -11,6 +11,22 @@ local strfind = strfind or string.find
 local strlower = strlower or string.lower
 local compat = pfQuestCompat
 
+-- session-only memo for GetQuestIDs, keyed by quest-log slot. Without
+-- GetQuestLink (1.12) the slow path flips log selection and fetches full
+-- quest text per quest; the 1s questlog poll would run that for every quest
+-- every tick. Validated by title/level/objective-count, so any
+-- accept/turn-in/abandon (which shifts slots) re-resolves. Session-only, never
+-- persisted: weak guesses are safe here (slot-validated, flushed on data
+-- changes) where the save file must stay clean.
+local qlogMemo = {}
+
+-- Drops the GetQuestIDs session memo. Called when quest resolvability can
+-- change (BuildNameIndex: locale data arriving); guarded at call sites
+-- because database.lua also runs before this file is loaded.
+pfDatabase.FlushQuestIDMemo = function()
+  for k in pairs(qlogMemo) do qlogMemo[k] = nil end
+end
+
 local lev = pfDatabase._util.lev
 
 -- data tables read at call time (populated by pfDatabase.Reload)
@@ -64,15 +80,25 @@ function pfDatabase:GetQuestIDs(qid)
     end
   end
 
+  -- cheap slot validation first: one title C-call instead of the
+  -- selection-flip + full-text fetch below (the 1.12 periodic hitch).
+  local title, level, _, header = compat.GetQuestLogTitle(qid)
+  if header or not title then
+    qlogMemo[qid] = nil
+    return
+  end
+  local numObjectives = GetNumQuestLeaderBoards and GetNumQuestLeaderBoards(qid) or 0
+  local memo = qlogMemo[qid]
+  if memo and memo.title == title and memo.level == level
+    and memo.numObjectives == numObjectives then
+    return memo.result
+  end
+
   local oldID = GetQuestLogSelection()
   SelectQuestLogEntry(qid)
   local text, objective = GetQuestLogQuestText()
-  local title, level, _, header = compat.GetQuestLogTitle(qid)
   SelectQuestLogEntry(oldID)
 
-  if header or not title then
-    return
-  end
   -- cache key: full quest text makes it unique; shorten it if the save file ever bloats
   local identifier = title .. ":" .. (level or "") .. ":" .. (objective or "") .. ":" .. (text or "")
 
@@ -80,6 +106,8 @@ function pfDatabase:GetQuestIDs(qid)
   pfQuest_questcache = pfQuest_questcache or {}
 
   if pfQuest_questcache[identifier] then
+    qlogMemo[qid] = { title = title, level = level,
+      numObjectives = numObjectives, result = pfQuest_questcache[identifier] }
     return pfQuest_questcache[identifier]
   end
 
@@ -112,9 +140,13 @@ function pfDatabase:GetQuestIDs(qid)
     end
 
     if not ttitle then
-      -- return early on unknown quests; never cached so repeat lookups re-scan
-      -- (save file stays clean), whether or not locale-checks are still running
-      return { title }
+      -- unknown quest: session-memo only, never the save file, so repeat
+      -- polls skip the full-DB levenshtein but the next BuildNameIndex
+      -- (locale data arriving) flushes the memo and retries the lookup.
+      local res = { title }
+      qlogMemo[qid] = { title = title, level = level,
+        numObjectives = numObjectives, result = res }
+      return res
     else
       -- set title to best result
       title = ttitle
@@ -179,6 +211,8 @@ function pfDatabase:GetQuestIDs(qid)
     return {}
   end
   if best >= 9 then pfQuest_questcache[identifier] = results[best] end
+  qlogMemo[qid] = { title = title, level = level,
+    numObjectives = numObjectives, result = results[best] }
   return results[best]
 end
 
