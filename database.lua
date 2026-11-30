@@ -3,16 +3,11 @@ local compat = pfQuestCompat
 
 -- Performance: cache frequently-used globals
 local pairs, ipairs, next = pairs, ipairs, next
-local strfind, strlower, strlen = strfind or string.find, strlower or string.lower, strlen or string.len
-local format = format or string.format
-local min, max = math.min, math.max
-local floor = floor or math.floor
-local getn, insert = table.getn, table.insert
+local strfind, strlower = strfind or string.find, strlower or string.lower
+local insert = table.insert
 local tostring, tonumber, type = tostring, tonumber, type
-local unpack = unpack or table.unpack
 local GetTime = GetTime
 local UnitLevel, UnitRace, UnitClass = UnitLevel, UnitRace, UnitClass
-local UnitFactionGroup, UnitName, UnitSex = UnitFactionGroup, UnitName, UnitSex
 
 -- Config owns pfQuestConfig init (config.lua); just ensure the path lazily.
 if pfQuestConfig and pfQuestConfig.EnsurePath then pfQuestConfig:EnsurePath() end
@@ -272,12 +267,12 @@ end)
 -- check for unlocalized servers and fallback to enUS databases when the server
 -- returns item names that are different to the database ones. (check via. Hearthstone)
 CreateFrame("Frame", "pfQuestLocaleCheck", UIParent):SetScript("OnUpdate", function()
-  -- throttle to to one item per second
-  if (this.tick or 0) > GetTime() then
+  -- throttle to ten checks per second
+  local now = GetTime()
+  if (this.tick or 0) > now then
     return
-  else
-    this.tick = GetTime() + 0.1
   end
+  this.tick = now + 0.1
 
   if not this.dryrun then
     -- give the server one iteration to return the itemname.
@@ -483,6 +478,9 @@ pfDatabase:BuildNameIndex()
 
 -- ShowExtendedTooltip
 -- Draws quest informations into a tooltip
+-- module-level: rebuilt per tooltip call before, but the mapping never changes
+local QUEST_START_DATABASES = { U = "units", O = "objects", I = "items" }
+local QUEST_END_DATABASES = { U = "units", O = "objects" }
 function pfDatabase:ShowExtendedTooltip(id, tooltip, parent, anchor, offx, offy)
   local tooltip = tooltip or GameTooltip
   local parent = parent or this
@@ -515,28 +513,28 @@ function pfDatabase:ShowExtendedTooltip(id, tooltip, parent, anchor, offx, offy)
 
     -- quest start
     if data["start"] then
-      for key, db in pairs({ ["U"] = "units", ["O"] = "objects", ["I"] = "items" }) do
+      for key, db in pairs(QUEST_START_DATABASES) do
         if data["start"][key] then
-          local entries = ""
-          for _, id in pairs(data["start"][key]) do
-            entries = entries .. (entries == "" and "" or ", ") .. (pfDB[db]["loc"][id] or UNKNOWN)
+          local entries = {}
+          for _, sid in pairs(data["start"][key]) do
+            insert(entries, pfDB[db]["loc"][sid] or UNKNOWN)
           end
 
-          tooltip:AddDoubleLine("Quest Start" .. ":", entries, 1, 1, 1, 1, 1, 0.8)
+          tooltip:AddDoubleLine("Quest Start" .. ":", table.concat(entries, ", "), 1, 1, 1, 1, 1, 0.8)
         end
       end
     end
 
     -- quest end
     if data["end"] then
-      for key, db in pairs({ ["U"] = "units", ["O"] = "objects" }) do
+      for key, db in pairs(QUEST_END_DATABASES) do
         if data["end"][key] then
-          local entries = ""
-          for _, id in ipairs(data["end"][key]) do
-            entries = entries .. (entries == "" and "" or ", ") .. (pfDB[db]["loc"][id] or UNKNOWN)
+          local entries = {}
+          for _, sid in ipairs(data["end"][key]) do
+            insert(entries, pfDB[db]["loc"][sid] or UNKNOWN)
           end
 
-          tooltip:AddDoubleLine("Quest End" .. ":", entries, 1, 1, 1, 1, 1, 0.8)
+          tooltip:AddDoubleLine("Quest End" .. ":", table.concat(entries, ", "), 1, 1, 1, 1, 1, 0.8)
         end
       end
     end
@@ -616,7 +614,8 @@ end
 
 -- Single door to pfDB for feature code: nothing outside database-*.lua reads
 -- it directly. Every accessor returns nil when the DB is not loaded. Loc
--- entries are strings, except quests (tables, name in .T).
+-- entries are strings, except quests (tables, name in .T). Returned tables
+-- are live: callers must read, never write through them.
 local function dbt(db) return pfDB and pfDB[db] end
 local function locTbl(db) local t = dbt(db) return t and (t.loc or t.enUS) end
 function pfDatabase:GetLocName(db, id)
