@@ -30,6 +30,26 @@ local function ResetItemMeta(meta)
   meta["texture"] = nil
 end
 
+-- Shared prologue for SearchMobID / SearchObjectID: one meta setup for both
+-- entity kinds, so a fix here can never miss one side. Level differs per kind
+-- (mob level vs object skill caption) and is passed in by the caller.
+local function InitSpawnMeta(db, id, meta, spawntype, level)
+  meta = meta or {}
+  ResetMeta(meta)
+  local passed_title = meta["title"]
+  meta["spawn"] = pfDatabase:GetLocName(db, id)
+  meta["spawnid"] = id
+  meta["title"] = passed_title or meta["quest"] or meta["item"] or meta["spawn"]
+  meta["level"] = level
+  meta["spawntype"] = spawntype
+  -- always assign, nil included: builders share ONE meta table across entities,
+  -- so a previous unit's faction must never leak onto the next node
+  meta["faction"] = pfDatabase._d[db][id]["fac"]
+  -- description only depends on the fields above; AddNode skips its own build
+  meta["description"] = pfDatabase:BuildQuestDescription(meta)
+  return meta, passed_title
+end
+
 function pfDatabase:SearchAreaTriggerID(id, meta, maps, prio)
   if not pfDatabase._d.areatrigger[id] or not pfDatabase._d.areatrigger[id]["coords"] then
     return maps
@@ -97,25 +117,7 @@ function pfDatabase:SearchMobID(id, meta, maps, prio)
 
   local maps = maps or {}
   local prio = prio or 1
-  meta = meta or {}
-  ResetMeta(meta)
-
-  -- hoist invariant fields outside the coord loop; these are the same for
-  -- every spawn point of this mob so there is no need to set them per-coord
-  local passed_title = meta["title"]
-  meta["spawn"] = pfDB.units.loc[id] or (pfDB.units.enUS and pfDB.units.enUS[id])
-  meta["spawnid"] = id
-  meta["title"] = passed_title or meta["quest"] or meta["item"] or meta["spawn"]
-  meta["level"] = pfDatabase._d.units[id]["lvl"] or UNKNOWN
-  meta["spawntype"] = "Unit"
-  -- Reforged: who this unit belongs to, for the map tooltip (issue #31). Set
-  -- unconditionally, nil included: SearchMetaRelation and the quest walk reuse
-  -- ONE meta table across every entity they visit, so leaving the previous
-  -- unit's faction in place would label the next node with it.
-  meta["faction"] = pfDatabase._d.units[id]["fac"]
-  -- description only depends on the above invariant fields + QTYPE/quest/item
-  -- compute once here; AddNode will skip its own BuildQuestDescription call
-  meta["description"] = pfDatabase:BuildQuestDescription(meta)
+  local meta, passed_title = InitSpawnMeta("units", id, meta, "Unit", pfDatabase._d.units[id]["lvl"] or UNKNOWN)
 
   WalkCoords(pfDatabase._d.units[id]["coords"], meta, maps, prio)
 
@@ -378,21 +380,7 @@ function pfDatabase:SearchObjectID(id, meta, maps, prio)
   local skill, caption = pfDatabase:SearchObjectSkill(id)
   local maps = maps or {}
   local prio = prio or 1
-  meta = meta or {}
-  ResetMeta(meta)
-
-  -- hoist invariant fields outside the coord loop
-  local passed_title = meta["title"]
-  meta["spawn"] = pfDB.objects.loc[id] or (pfDB.objects.enUS and pfDB.objects.enUS[id])
-  meta["spawnid"] = id
-  meta["title"] = passed_title or meta["quest"] or meta["item"] or meta["spawn"]
-  meta["level"] = skill and string.format("%s [%s]", skill, caption) or nil
-  meta["spawntype"] = "Object"
-  -- same reason as SearchMobID above: always assign, so a unit visited earlier
-  -- through the same meta table cannot leak its faction onto this object
-  meta["faction"] = pfDatabase._d.objects[id]["fac"]
-  -- description only depends on invariant fields; compute once
-  meta["description"] = pfDatabase:BuildQuestDescription(meta)
+  local meta, passed_title = InitSpawnMeta("objects", id, meta, "Object", skill and string.format("%s [%s]", skill, caption) or nil)
 
   WalkCoords(pfDatabase._d.objects[id]["coords"], meta, maps, prio)
 
