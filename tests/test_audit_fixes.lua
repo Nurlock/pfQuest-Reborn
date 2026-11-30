@@ -97,6 +97,7 @@ env.GetMapZones = function(c) return "Elwynn Forest", "Westfall" end
 env.pfQuest = env.pfQuest or {}
 env.pfQuest.tracker = { Reset = function() end }
 env.pfQuest.route = { Reset = function() end }
+mock.db_door(env)
 load_file("compat/client.lua")
 load_file("map.lua")
 

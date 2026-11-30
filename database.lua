@@ -613,6 +613,26 @@ function pfDatabase:GetIDByName(name, db, partial, server)
   return ret
 end
 
+-- Single door to pfDB for feature code: nothing outside database-*.lua reads
+-- it directly. Every accessor returns nil when the DB is not loaded. Loc
+-- entries are strings, except quests (tables, name in .T).
+local function dbt(db) return pfDB and pfDB[db] end
+local function locTbl(db) local t = dbt(db) return t and (t.loc or t.enUS) end
+function pfDatabase:GetLocName(db, id)
+  local e = locTbl(db)
+  e = e and e[id]
+  if type(e) == "table" then return e.T end
+  return e
+end
+function pfDatabase:GetDataTable(db) local t = dbt(db) return t and t.data end
+function pfDatabase:GetLocTable(db) return locTbl(db) end
+function pfDatabase:GetData(db, id) local d = self:GetDataTable(db) return d and d[id] end
+function pfDatabase:GetLocaleEntry(db, lang, id) local t = dbt(db) local l = t and lang and t[lang] return l and l[id] end
+function pfDatabase:GetLocales() return pfDB and pfDB.locales end
+function pfDatabase:GetMinimapSizes() return pfDB and pfDB.minimap end
+function pfDatabase:GetMetaLists() return pfDB and pfDB.meta end
+function pfDatabase:IsRankedUnit(id) local d = self:GetData("units", id) return d and d.rnk end
+
 -- GetBestMap
 -- Scans a map table for all spawns
 -- Returns the map with most spawns

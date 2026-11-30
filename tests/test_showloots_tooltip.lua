@@ -24,6 +24,7 @@ env.pfDB = { items = { data = {
 env.pfDB.units.data[7001] = { lvl = 10 }
 env.pfDB.units.loc[7001] = "Defias Thug"
 env.GetItemInfo = function(id) return "n", "l", 1, 1, 1, "Misc" end
+mock.db_door(env)
 load_file("lootpanel.lua")
 local lines = env.pfQuestLoot.GetTooltipLines(7001, 2)
 assert(#lines == 2, "must return top 2 lines, got " .. #lines)
@@ -51,11 +52,11 @@ env.pfQuest.partyapi = env.pfQuest.partyapi or {
 }
 local lookups = 0
 local hoverName = "Defias Thug"
-env.pfDatabase = { GetIDByName = function(self, name, db)
+env.pfDatabase.GetIDByName = function(self, name, db)
   lookups = lookups + 1
   assert(name == hoverName, "lookup must use the hovered name")
   return { [7001] = true }
-end }
+end
 load_file("partytooltip.lua")
 env.pfQuest.partyapi.HookGameTooltip()
 

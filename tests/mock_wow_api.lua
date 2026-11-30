@@ -346,4 +346,17 @@ function M.create_env()
   return env
 end
 
+-- DB door stub backed by env.pfDB, for suites loading feature files without
+-- database.lua. Real database.lua overrides these when it loads later.
+function M.db_door(env)
+  local pdb = env.pfDatabase or {}
+  env.pfDatabase = pdb
+  if pdb.GetLocTable then return pdb end
+  function pdb:GetDataTable(db) local t = env.pfDB and env.pfDB[db] return t and t.data end
+  function pdb:GetLocTable(db) local t = env.pfDB and env.pfDB[db] return t and (t.loc or t.enUS) end
+  function pdb:GetData(db, id) local d = self:GetDataTable(db) return d and d[id] end
+  function pdb:GetLocName(db, id) local l = self:GetLocTable(db) local e = l and l[id] if type(e) == "table" then return e.T end return e end
+  return pdb
+end
+
 return M

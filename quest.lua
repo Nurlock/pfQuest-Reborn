@@ -162,13 +162,7 @@ function pfQuest:GenerateDebugLog()
   print("=== Addon Status ===")
   print("pfQuest loaded: " .. tostring(IsAddOnLoaded("pfQuest")))
   print("pfQuest-epoch loaded: " .. tostring(IsAddOnLoaded("pfQuest-epoch")))
-  print("pfDB exists: " .. tostring(pfDB ~= nil))
-  if pfDB then
-    print("  pfDB.quests exists: " .. tostring(pfDB.quests ~= nil))
-    if pfDB.quests then
-      print("  pfDB.quests.data exists: " .. tostring(pfDB.quests.data ~= nil))
-    end
-  end
+  print("quests DB loaded: " .. tostring(pfDatabase:GetDataTable("quests") ~= nil))
   print("pfQuestCompat exists: " .. tostring(pfQuestCompat ~= nil))
   print("pfMap exists: " .. tostring(pfMap ~= nil))
   print("=== Party Status ===")
@@ -291,6 +285,14 @@ local function queueAdd(entry)
   pfQuest.queue[pfQuest.queueTail] = entry
   pfQuest.queueTail = pfQuest.queueTail + 1
   pfQuest.queueCount = pfQuest.queueCount + 1
+end
+
+-- Delete a quest's map nodes by title and by quest id (servers with different
+-- names). One place so the two queue paths can never disagree.
+local function DeleteQuestNodes(entry)
+  pfMap:DeleteNode("PFQUEST", entry[1])
+  local qTitle = entry[2] and pfDatabase:GetLocName("quests", entry[2])
+  if qTitle then pfMap:DeleteNode("PFQUEST", qTitle) end
 end
 
 local skillstate = ""
@@ -466,14 +468,9 @@ pfQuest:SetScript("OnUpdate", function()
         if pfJournal and pfJournal.MarkDirty then pfJournal:MarkDirty() end
 
         if pfQuest_config["trackingmethod"] ~= 4 then
-          -- delete nodes by title
+          -- delete nodes by title, plus by quest id for servers with different names
           local t0 = GetTime()
-          pfMap:DeleteNode("PFQUEST", entry[1])
-
-          -- also delete nodes by quest ids for servers with different names
-          if entry[2] and pfDB["quests"]["loc"][entry[2]] and pfDB["quests"]["loc"][entry[2]].T then
-            pfMap:DeleteNode("PFQUEST", pfDB["quests"]["loc"][entry[2]].T)
-          end
+          DeleteQuestNodes(entry)
           pfQuest:Debug(format("|cffffff00TIMER DeleteNode(REMOVE): %.4fs", GetTime() - t0))
         end
 
@@ -534,12 +531,7 @@ pfQuest:SetScript("OnUpdate", function()
           -- or when hiding is the intended behavior (tracked-only mode + quest not watched)
           if entry[4] == "NEW" or (eligible and verified) or (not eligible and method == 2) then
             local t0 = GetTime()
-            pfMap:DeleteNode("PFQUEST", entry[1])
-
-            -- delete nodes by quest ids for servers with different names
-            if entry[2] and pfDB["quests"]["loc"][entry[2]] and pfDB["quests"]["loc"][entry[2]].T then
-              pfMap:DeleteNode("PFQUEST", pfDB["quests"]["loc"][entry[2]].T)
-            end
+            DeleteQuestNodes(entry)
 
             if entry[4] == "NEW" and pfDatabase and pfDatabase.InvalidateGiver and entry[2] then
               pfDatabase:InvalidateGiver(entry[2])
@@ -873,7 +865,7 @@ function pfQuest:AddQuestLogIntegration()
       info.func = func
       UIDropDownMenu_AddButton(info)
 
-      for loc, caption in pairs(pfDB.locales) do
+      for loc, caption in pairs(pfDatabase:GetLocales() or {}) do
         local info = {}
         info.text = caption
         info.value = loc
@@ -891,7 +883,7 @@ function pfQuest:AddQuestLogIntegration()
     if this.translate ~= pfQuest_config.translate then
       pfQuest.buttonLanguage.txt:SetText(
         "|cff000000[|cff3333ff"
-          .. (pfDB.locales[pfQuest_config.translate] or "|cff333333" .. "Translate")
+          .. ((pfDatabase:GetLocales() or {})[pfQuest_config.translate] or "|cff333333" .. "Translate")
           .. "|cff000000]"
       )
       this.translate = pfQuest_config.translate
@@ -899,7 +891,8 @@ function pfQuest:AddQuestLogIntegration()
       return
     end
 
-    if id and pfDB["quests"][lang] and pfDB["quests"][lang][id] then
+    local qLang = id and pfDatabase:GetLocaleEntry("quests", lang, id)
+    if qLang then
       -- Reforged perf: this ran 3x FormatQuestText + SetText + UpdateScrollChildRect
       -- EVERY frame while the quest log was open in translate mode. FormatQuestText
       -- is only a function of (id, lang), so cache the formatted strings and
@@ -909,9 +902,9 @@ function pfQuest:AddQuestLogIntegration()
       -- cheap GetText compare -- zero allocation in the steady state.
       if this.fmtId ~= id or this.fmtLang ~= lang then
         this.fmtId, this.fmtLang = id, lang
-        this.fmtTitle = pfDatabase:FormatQuestText(pfDB["quests"][lang][id]["T"])
-        this.fmtObj = pfDatabase:FormatQuestText(pfDB["quests"][lang][id]["O"])
-        this.fmtDesc = pfDatabase:FormatQuestText(pfDB["quests"][lang][id]["D"])
+        this.fmtTitle = pfDatabase:FormatQuestText(qLang["T"])
+        this.fmtObj = pfDatabase:FormatQuestText(qLang["O"])
+        this.fmtDesc = pfDatabase:FormatQuestText(qLang["D"])
       end
 
       local QuestLogQuestTitle = EQL3_QuestLogQuestTitle or pfQuestCompat.QuestLogQuestTitle
@@ -1297,21 +1290,21 @@ if not GetQuestLink then -- Allow to send questlinks from questlog
       local hasTitle, _, questTitle = string.find(text, ".*|h%[(.*)%]|h.*")
 
       id = tonumber(id)
-
+      -- single door to the quest tables for the block below
+      local questLoc = pfDatabase:GetLocTable("quests") or {}
+      local questData = pfDatabase:GetDataTable("quests") or {}
       if not id or id == 0 then
-        for scanID, data in pairs(pfDB["quests"]["loc"]) do
-          if data.T == questTitle then
-            id = scanID
-            break
-          end
+        for scanID in pairs(pfDatabase:GetIDByName(questTitle, "quests") or {}) do
+          id = scanID
+          break
         end
       end
 
       -- read and set title
-      if id and id > 0 and pfDB["quests"]["loc"][id] then
-        local questlevel = tonumber(pfDB["quests"]["data"][id]["lvl"])
+      if id and id > 0 and questLoc[id] then
+        local questlevel = tonumber(questData[id]["lvl"])
         local color = pfQuestCompat.GetDifficultyColor(questlevel)
-        ItemRefTooltip:AddLine(pfDB["quests"]["loc"][id].T, color.r, color.g, color.b)
+        ItemRefTooltip:AddLine(questLoc[id].T, color.r, color.g, color.b)
       elseif hasTitle then
         ItemRefTooltip:AddLine(questTitle, 1, 1, 0)
       end
@@ -1329,25 +1322,26 @@ if not GetQuestLink then -- Allow to send questlinks from questlog
       end
 
       -- add database entries if existing
-      if pfDB["quests"]["loc"][id] then
-        if pfDB["quests"]["loc"][id]["O"] then
-          ItemRefTooltip:AddLine(pfDatabase:FormatQuestText(pfDB["quests"]["loc"][id]["O"]), 1, 1, 1, true)
+      local qLoc, qDat = questLoc[id], questData[id]
+      if qLoc then
+        if qLoc["O"] then
+          ItemRefTooltip:AddLine(pfDatabase:FormatQuestText(qLoc["O"]), 1, 1, 1, true)
         end
 
-        if pfDB["quests"]["loc"][id]["O"] and pfDB["quests"]["loc"][id]["D"] then
+        if qLoc["O"] and qLoc["D"] then
           ItemRefTooltip:AddLine(" ", 0, 0, 0)
         end
 
-        if pfDB["quests"]["loc"][id]["D"] then
-          ItemRefTooltip:AddLine(pfDatabase:FormatQuestText(pfDB["quests"]["loc"][id]["D"]), 0.8, 0.8, 0.8, true)
+        if qLoc["D"] then
+          ItemRefTooltip:AddLine(pfDatabase:FormatQuestText(qLoc["D"]), 0.8, 0.8, 0.8, true)
         end
 
-        if pfDB["quests"]["data"][id]["lvl"] or pfDB["quests"]["data"][id]["min"] then
+        if qDat["lvl"] or qDat["min"] then
           ItemRefTooltip:AddLine(" ", 0, 0, 0)
         end
 
-        if pfDB["quests"]["data"][id]["min"] then
-          local questlevel = tonumber(pfDB["quests"]["data"][id]["min"])
+        if qDat["min"] then
+          local questlevel = tonumber(qDat["min"])
           local color = pfQuestCompat.GetDifficultyColor(questlevel)
           ItemRefTooltip:AddLine(
             "|cffffffff" .. "Required Level" .. ": |r" .. questlevel,
@@ -1357,8 +1351,8 @@ if not GetQuestLink then -- Allow to send questlinks from questlog
           )
         end
 
-        if pfDB["quests"]["data"][id]["lvl"] then
-          local questlevel = tonumber(pfDB["quests"]["data"][id]["lvl"])
+        if qDat["lvl"] then
+          local questlevel = tonumber(qDat["lvl"])
           local color = pfQuestCompat.GetDifficultyColor(questlevel)
           ItemRefTooltip:AddLine(
             "|cffffffff" .. "Quest Level" .. ": |r" .. questlevel,
@@ -1393,18 +1387,22 @@ else
     id = tonumber(id)
 
     -- adjust text color to level color
-    if id and id > 0 and pfDB["quests"]["loc"][id] then
-      local questlevel = tonumber(pfDB["quests"]["data"][id]["lvl"])
-      local color = pfQuestCompat.GetDifficultyColor(questlevel)
-      ItemRefTooltipTextLeft1:SetTextColor(color.r, color.g, color.b)
+    local qLoc = id and pfDatabase:GetLocName("quests", id)
+    local qDat = id and pfDatabase:GetData("quests", id)
+    if qLoc then
+      local questlevel = qDat and tonumber(qDat["lvl"])
+      if questlevel then
+        local color = pfQuestCompat.GetDifficultyColor(questlevel)
+        ItemRefTooltipTextLeft1:SetTextColor(color.r, color.g, color.b)
+      end
     end
 
     -- add quest levels to tooltip
-    if pfDB["quests"]["loc"][id] then
+    if qLoc then
       ItemRefTooltip:AddLine(" ")
 
-      if pfDB["quests"]["data"][id]["min"] then
-        local questlevel = tonumber(pfDB["quests"]["data"][id]["min"])
+      if qDat and qDat["min"] then
+        local questlevel = tonumber(qDat["min"])
         local color = pfQuestCompat.GetDifficultyColor(questlevel)
         ItemRefTooltip:AddLine(
           "|cffffffff" .. "Required Level" .. ": |r" .. questlevel,
@@ -1414,8 +1412,8 @@ else
         )
       end
 
-      if pfDB["quests"]["data"][id]["lvl"] then
-        local questlevel = tonumber(pfDB["quests"]["data"][id]["lvl"])
+      if qDat and qDat["lvl"] then
+        local questlevel = tonumber(qDat["lvl"])
         local color = pfQuestCompat.GetDifficultyColor(questlevel)
         ItemRefTooltip:AddLine(
           "|cffffffff" .. "Quest Level" .. ": |r" .. questlevel,

@@ -117,7 +117,7 @@ env.pfDB = {
   units = { loc = { [101] = "Mangy Wolf" } },
   items = { loc = {}, data = {} },
 }
-env.pfDatabase = { nameIndex = { quests = { ["Wolf Hunt"] = { 123 } } } }
+env.pfDatabase.nameIndex = { quests = { ["Wolf Hunt"] = { 123 } } } -- keep the real door, only point the index at the fixture
 env.pfQuest.GetIdByLog = nil -- force the title-resolution path
 env.SetMockQuestLog({
   { title = "Wolf Hunt", level = 5, objectives = { { text = "Mangy Wolf slain: 0/8", done = false } } },

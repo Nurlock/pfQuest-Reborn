@@ -29,13 +29,13 @@ local function ScanQuestObjectives()
     questObjectives[k] = nil
   end
 
-  if not pfDB or not pfDB["quests"] or not pfDB["quests"]["data"] then
+  if not pfDatabase:GetDataTable("quests") then
     return
   end
 
-  local questLoc = pfDB["quests"]["loc"] or pfDB["quests"]["enUS"]
-  local unitLoc = pfDB["units"] and (pfDB["units"]["loc"] or pfDB["units"]["enUS"])
-  local itemLoc = pfDB["items"] and (pfDB["items"]["loc"] or pfDB["items"]["enUS"])
+  local questLoc = pfDatabase:GetLocTable("quests")
+  local unitLoc = pfDatabase:GetLocTable("units")
+  local itemLoc = pfDatabase:GetLocTable("items")
 
   if not questLoc then
     return
@@ -102,7 +102,7 @@ local function ScanQuestObjectives()
   for questId, qinfo in pairs(activeQuests) do
     local activeObjs = qinfo.objs
     local unpopulated = not qinfo.hasLeaderboards
-    local questData = pfDB["quests"]["data"][questId]
+    local questData = pfDatabase:GetData("quests", questId)
     if questData and questData["obj"] then
       if questData["obj"]["U"] then
         for _, unitId in pairs(questData["obj"]["U"]) do
@@ -130,7 +130,7 @@ local function ScanQuestObjectives()
       if questData["obj"]["I"] then
         for _, itemId in pairs(questData["obj"]["I"]) do
           local itemName = itemLoc and itemLoc[itemId]
-          local itemData = pfDB["items"] and pfDB["items"]["data"] and pfDB["items"]["data"][itemId]
+          local itemData = pfDatabase:GetData("items", itemId)
 
           if itemData and itemData["U"] then
             for unitId in pairs(itemData["U"]) do
