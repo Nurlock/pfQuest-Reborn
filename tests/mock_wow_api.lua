@@ -29,6 +29,23 @@ function M.create_env()
       return result
     end
   end
+  if not bit.bor then
+    bit.bor = function(a, b)
+      a = a or 0
+      b = b or 0
+      local result = 0
+      local bitval = 1
+      while a > 0 or b > 0 do
+        if a % 2 == 1 or b % 2 == 1 then
+          result = result + bitval
+        end
+        bitval = bitval * 2
+        a = math.floor(a / 2)
+        b = math.floor(b / 2)
+      end
+      return result
+    end
+  end
   env.bit = bit
 
   -- Standard WoW globals

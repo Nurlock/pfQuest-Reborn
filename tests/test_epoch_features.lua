@@ -28,6 +28,8 @@ assert(env.pfQuest.dburl == "https://epochhead.com/?quest=", "dburl should point
 print("  ✓ PASS: Epochhead database URL verified")
 
 -- Load database.lua QuestFilter
+load_file("database-util.lua")
+load_file("database-codec.lua")
 load_file("database.lua")
 
 -- Populate test db

@@ -27,6 +27,8 @@ env.pfUI = { api = { SanitizePattern = function(s) return s end, emulated = true
 env.pfQuest = { questlog = {}, collapsedQuestIDs = {}, announcedQuests = {} }
 
 load_file("compat/client.lua")
+load_file("database-util.lua")
+load_file("database-codec.lua")
 load_file("database.lua")
 load_file("map.lua")
 

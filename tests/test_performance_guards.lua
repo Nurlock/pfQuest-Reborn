@@ -45,6 +45,8 @@ print("  ✓ PASS: Deprecated TEXT() calls completely removed from StaticPopupDi
 print("[TEST] Verifying BuildStaticRejectSet handles uninitialized race/class gracefully...")
 env.UnitRace = function() return nil end
 env.UnitClass = function() return nil end
+load_file("database-util.lua")
+load_file("database-codec.lua")
 load_file("database.lua")
 
 -- Should not throw an error even with uninitialized race/class

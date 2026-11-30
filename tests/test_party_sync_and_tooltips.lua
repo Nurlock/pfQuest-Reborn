@@ -45,6 +45,8 @@ env.pfQuest = {
 }
 
 load_file("compat/client.lua")
+load_file("database-util.lua")
+load_file("database-codec.lua")
 load_file("database.lua")
 load_file("map.lua")
 load_file("quest.lua")

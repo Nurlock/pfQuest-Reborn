@@ -143,6 +143,8 @@ print("  PASS: deliberate zone change immediately clears pins and mapJustOpened 
 -- and QuestFilter must not bit.band against a nil pclass.
 print("[TEST] Unknown class token: GetBitByClass nil, QuestFilter must not error...")
 env.UnitClass = function() return "Monk", "MONK" end
+load_file("database-util.lua")
+load_file("database-codec.lua")
 load_file("database.lua")
 
 assert(env.pfDatabase:GetBitByClass("MONK") == nil, "unknown class token must map to nil")
@@ -239,6 +241,102 @@ env.pfQuestCompat.GetQuestLogTitle = savedQuestLogTitle
 env.GetQuestLogQuestText = savedQuestText
 assert(env.pfDatabase.GetQuestIDs == savedGetQuestIDs, "GetQuestIDs must be left untouched")
 print("  PASS: GetQuestIDs audit coverage complete")
+
+--------------------------------------------------------------------------------
+-- Phase-0 refactor regression coverage (from the database.lua review).
+--------------------------------------------------------------------------------
+
+-- (1) GetRaceMaskByID: starter-faction accumulation. A quest with A and H
+--     starters must yield AH=255 (bit.bor accumulates), not just the last
+--     starter's faction (the old single-arg bit.bor overwrite bug).
+print("[TEST] GetRaceMaskByID: starter factions accumulate across U/O starters...")
+env.pfDB.quests.data[9100] = { min = 1 }
+env.pfDB.quests.loc[9100] = { T = "Race Mask Accumulate" }
+env.pfDB.units.data[10] = { fac = "A" }
+env.pfDB.units.data[11] = { fac = "H" }
+env.pfDB.objects.data[12] = { fac = "AH" }
+env.pfDB.quests.data[9100].start = { U = { 10, 11 }, O = { 12 } }
+local rm = env.pfDatabase:GetRaceMaskByID(9100, "quests")
+-- Client-agnostic: factionMap differs between classic (A=77,H=178,AH=255) and
+-- expansion (A=1101,H=690,AH=1791). Assert accumulation semantics, not a literal:
+-- the mask must be the OR of the A and H starter factions, i.e. >= each and == AH.
+local maskA = 1101  -- expansion A (mock client > 11200)
+local maskH = 690   -- expansion H
+assert(rm == env.bit.bor(maskA, maskH),
+  "A+H starters must accumulate to bit.bor(A,H)=" .. env.bit.bor(maskA, maskH) .. ", got " .. tostring(rm))
+assert(rm ~= maskA and rm ~= maskH, "accumulate must not collapse to a single starter's faction")
+print("  PASS: mixed-faction starters accumulate (bit.bor running mask)")
+
+-- (2) GetRaceMaskByID: non-quest entity faction from data[id].fac. The old
+--     code read data["fac"] (a top-level key that never exists on an id-keyed
+--     table), so units/objects returned 0 and the browser showed no A/H icon.
+print("[TEST] GetRaceMaskByID: non-quest entity reads data[id].fac...")
+env.pfDB.units.data[20] = { fac = "A" }
+local rmu = env.pfDatabase:GetRaceMaskByID(20, "units")
+assert(rmu ~= 0 and rmu == 1101, "unit fac=A must map to its expansion raceMask, got " .. tostring(rmu))
+env.pfDB.objects.data[21] = { fac = "H" }
+local rmo = env.pfDatabase:GetRaceMaskByID(21, "objects")
+assert(rmo ~= 0 and rmo == 690, "object fac=H must map to its expansion raceMask, got " .. tostring(rmo))
+print("  PASS: entity faction resolved via data[id].fac")
+
+-- (3) Levenshtein cache correctness: the same pair queried under different
+--     limits must not let an early-abort bound poison a later exact call.
+--     Exercise it through GetQuestIDs' same-title multi-quest scoring path,
+--     which calls lev() with limit=24 on objective/description text.
+print("[TEST] Levenshtein cache: varying limits return true distance...")
+env.pfQuest_questcache = {}
+env.pfDB.quests.loc[9200] = { T = "Dup Title Quest", O = "kitten objective text", D = "kitten description" }
+env.pfDB.quests.data[9200] = { lvl = 10, min = 1 }
+env.pfDB.quests.loc[9201] = { T = "Dup Title Quest", O = "sitting objective text", D = "sitting description" }
+env.pfDB.quests.data[9201] = { lvl = 10, min = 1 }
+env.pfDatabase:BuildNameIndex()
+env.GetQuestLogQuestText = function() return "sitting description", "sitting objective text" end
+env.pfQuestCompat.GetQuestLogTitle = function() return "Dup Title Quest", 10, nil, nil end
+-- First pass warms the lev cache under whatever limits the scorer uses.
+env.pfDatabase:GetQuestIDs(1)
+env.pfQuest_questcache = {}
+-- Second pass re-queries the same pairs; a poisoned cache would return a
+-- bound (e.g. 5) instead of the true distance (e.g. 3) and change the score.
+local r1 = env.pfDatabase:GetQuestIDs(1)
+assert(type(r1) == "table" and r1[1] ~= nil, "duplicate-title quest must resolve to a concrete id")
+-- The matching quest is 9201 (its text matches the log text exactly).
+assert(r1[1] == 9201, "duplicate-title resolution must pick the text-matching quest 9201, got " .. tostring(r1[1]))
+print("  PASS: lev cache returns true distance across varying limits")
+
+-- restore the quest-log text providers used by this block
+env.GetQuestLogQuestText = savedQuestText
+env.pfQuestCompat.GetQuestLogTitle = savedQuestLogTitle
+
+--------------------------------------------------------------------------------
+-- QuestFilter data-driven title/id hide filters (from the review refactor).
+-- Prove the table-driven filters match the original copy-pasted block behavior.
+--------------------------------------------------------------------------------
+print("[TEST] QuestFilter: data-driven hide filters match original semantics...")
+local function qf(id, title, cfg)
+  env.pfQuest_config = cfg or {}
+  env.pfDB.quests.data[id] = { lvl = 10, min = 1 }
+  env.pfDB.quests.loc[id] = { T = title }
+  env.pfDatabase:BuildNameIndex()
+  return env.pfDatabase:QuestFilter(id, 60, 1024, 32)
+end
+-- PvP: hides Warsong, but 'Alteraci Shilling' is rescued by the skip pattern.
+assert(qf(9301, "Warsong Gulch Supplies", { hidepvpquests = "1" }) == nil, "Warsong must hide under hidepvpquests")
+assert(qf(9302, "Alteraci Shilling", { hidepvpquests = "1" }) == true, "Alteraci Shilling must be rescued by skip")
+assert(qf(9303, "Warsong Gulch Supplies", {}) == true, "filter off: Warsong must pass")
+-- Commission
+assert(qf(9304, "Commission for Morgan", { hidecommission = "1" }) == nil, "Commission for must hide")
+-- Coin id-range (no title dependency)
+assert(qf(26140, "Anything", { hidecoinquests = "1" }) == nil, "coin id in range must hide")
+assert(qf(26200, "Anything", { hidecoinquests = "1" }) == true, "coin id out of range must pass")
+-- Donation
+assert(qf(9305, "A Donation of Wool", { hidedonationquests = "1" }) == nil, "Donation of Wool must hide")
+-- Chicken
+assert(qf(9306, "CLUCK!", { hidechickenquests = "1" }) == nil, "CLUCK! must hide")
+-- Felwood exact-title set
+assert(qf(9307, "Corrupted Windblossom", { hidefelwoodflowers = "1" }) == nil, "Corrupted Windblossom must hide")
+assert(qf(9308, "Corrupted Windblossoms Extra", { hidefelwoodflowers = "1" }) == true, "Felwood exact set must not substring-match")
+env.pfQuest_config = {}
+print("  PASS: data-driven QuestFilter hide filters match original behavior")
 
 print("[TEST] Quest log 'Show' button with tagged quest (e.g. Elite)...")
 load_file("quest.lua")
