@@ -33,6 +33,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: true
 
       - name: Parse check (Lua 5.1, the 3.3.5a client's Lua)
         run: |
@@ -105,6 +106,25 @@ jobs:
           cd dist
           zip -r -q "pfQuest-Reborn-${{ steps.ver.outputs.tag }}.zip" pfQuest-Reborn
           ls -la
+
+      - name: Build LoD database module zips (pfquest-db)
+        run: |
+          # Each ref/<flavor>.db becomes a standalone Load-on-Demand addon zip.
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends lua5.1
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          cd scripts/PfQuest-db
+          uv sync --frozen
+          uv run pfquest-db export-pfrb-all --ref-dir ref --dest ../../dist/mods
+          cd ../..
+          # Stamp the release version into every LoD module toc, then zip each module.
+          for mod in dist/mods/pfQuest-Reborn-*; do
+            flavor="${mod##*/pfQuest-Reborn-}"
+            sed -i "s/^## Version:.*/## Version: ${{ steps.ver.outputs.version }}/" "$mod"/*.toc
+            (cd dist/mods && zip -r -q "../pfQuest-Reborn-${flavor}-${{ steps.ver.outputs.tag }}.zip" "$(basename "$mod")")
+          done
+          ls -la dist/*.zip
 
       - name: Build release notes
         id: notes
@@ -179,4 +199,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: pfQuest Reforged ${{ steps.ver.outputs.tag }}
           body: ${{ steps.notes.outputs.notes }}
-          files: dist/pfQuest-Reborn-${{ steps.ver.outputs.tag }}.zip
+          files: |
+            dist/pfQuest-Reborn-${{ steps.ver.outputs.tag }}.zip
+            dist/pfQuest-Reborn-*-${{ steps.ver.outputs.tag }}.zip
